@@ -1,32 +1,109 @@
 /* ============================================================
    LYCEUM CONNECT — Per-employee dashboard (Phase 5+)
-   Opened from the directory (employee.html?id=…). Loads the
-   employee + department peers from the API (offline fallback
-   generates them), derives stable per-person analytics from a
-   hash of the id, and renders an animated HR dashboard:
-   profile hero, stat tiles, KPI bars, weekly work-time chart,
-   circular work timer, onboarding progress, team top performers,
-   weekly schedule and collapsible detail sections.
+   Opened from the directory (employee.html?id=…).
+
+   The person comes from real data only:
+     1. Supabase `employees` (LCData.employee(id)) when the visitor
+        has a real session — js/data.js is loaded on demand if the
+        page didn't include it;
+     2. else the Go backend (GET /api/directory/:id) when reachable;
+     3. else — or when the id is missing / unknown — an "Employee
+        not found" state. No sample person is ever fabricated.
+   Photo: the record's own photo_url, else gradient + initials.
+
+   NOTE: the dashboard widgets below the identity hero are still
+   SYNTHETIC — derived from a hash of the id (see analytics(),
+   empTimeline(), empTasks(), scheduleHTML(), detailsHTML() and
+   companyFor()). They are placeholders, not HR data.
    ============================================================ */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var qs = new URLSearchParams(location.search);
-  var id = qs.get('id') || 'emp_001';
+  var id = (qs.get('id') || '').trim();
   var useApi = false;
 
   async function init() {
-    try { useApi = !!(window.LC && LC.token() && await LC.health()); } catch (e) { useApi = false; }
-    var emp;
-    try {
-      if (useApi) {
-        emp = await LC.get('/api/directory/' + encodeURIComponent(id));
-      } else { throw new Error('offline'); }
-    } catch (e) {
-      var roster = genRoster(140);
-      emp = roster.find(function (x) { return x.id === id; }) || roster[0];
+    var emp = null;
+    if (id) {
+      // 1. Supabase — authoritative whenever there is a session.
+      var viaSupabase = false;
+      try {
+        var lcd = await dataLayer();
+        if (lcd && lcd.employee) {
+          var r = await lcd.employee(id);
+          if (r && r.source === 'supabase') {
+            viaSupabase = true;
+            emp = r.row ? normalizeEmp(r.row) : null;
+          }
+        }
+      } catch (e) { /* no session / query error → try the backend */ }
+
+      // 2. Go backend, only when Supabase isn't in play.
+      if (!viaSupabase) {
+        try { useApi = !!(window.LC && LC.token() && await LC.health()); } catch (e) { useApi = false; }
+        if (useApi) {
+          try {
+            var got = await LC.get('/api/directory/' + encodeURIComponent(id));
+            emp = got && got.id ? normalizeEmp(got) : null;
+          } catch (e) { emp = null; }   // 404 → not found
+        }
+      }
     }
+    if (!emp) { renderNotFound(); return; }
     render(emp);
+  }
+
+  // window.LCData lives in js/data.js; employee.html may not include it, so
+  // load it on demand (it relies on LCSupabaseReady from js/auth.js).
+  function dataLayer() {
+    if (window.LCData) return Promise.resolve(window.LCData);
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = 'js/data.js';
+      s.onload = function () { resolve(window.LCData || null); };
+      s.onerror = function () { resolve(null); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // Shape an employees row (Supabase or backend) for render(): derive
+  // initials from the name, default hue/tags, keep photo_url if any.
+  function normalizeEmp(e) {
+    var parts = String(e.name || '').trim().split(/\s+/);
+    var derived = ((parts[0] || '')[0] || '') + ((parts[parts.length - 1] || '')[0] || '');
+    return {
+      id: String(e.id), name: e.name || 'Unnamed employee', designation: e.designation || '',
+      department: e.department || '', function: e.function || '', category: e.category || '',
+      tags: e.tags || [], emp_code: e.emp_code || '', joining_date: e.joining_date || '',
+      email: e.email || '', phone: e.phone || '', location: e.location || '',
+      reports_to: e.reports_to || '',
+      initials: (e.initials || derived || '?').toUpperCase(),
+      hue: e.hue != null ? e.hue : 220, online: !!e.online,
+      photo_url: e.photo_url || ''
+    };
+  }
+
+  /* ---------- not found ---------- */
+  function renderNotFound() {
+    document.getElementById('crumbName').textContent = 'Employee not found';
+    document.title = 'Employee not found — Lyceum Connect';
+    ['msgBtn', 'editBtn'].forEach(function (bid) {
+      var b = document.getElementById(bid); if (b) b.style.display = 'none';
+    });
+    var grid = document.getElementById('dashGrid');
+    grid.innerHTML =
+      '<div class="w col-12" style="--i:0;text-align:center;padding:48px 24px">' +
+        '<div style="font-size:40px;margin-bottom:12px">👤</div>' +
+        '<div style="font-size:18px;font-weight:700;color:var(--text-primary);margin-bottom:6px">Employee not found</div>' +
+        '<div style="color:var(--text-secondary);margin-bottom:20px">' +
+          (id ? 'There is no employee record with the ID <b>' + esc(id) + '</b>, or you don’t have access to it. Make sure you are signed in.'
+              : 'No employee was specified.') +
+        '</div>' +
+        '<a class="btn btn-primary" href="employee-directory.html">Back to Directory</a>' +
+      '</div>';
+    document.getElementById('dashLoading').style.display = 'none';
+    grid.style.display = 'grid';
   }
 
   /* ---------- deterministic derived analytics ---------- */
@@ -123,9 +200,9 @@
     /* Row 0: identity hero + details — front and centre */
     html += '' +
       '<div class="hero col-4" style="--i:' + (i++) + '">' +
-        '<div class="hero-bg" style="' + av + '"><img class="hero-photo" src="' + photoURL(emp) + '" alt="" onload="this.closest(\'.hero\').classList.add(\'has-photo\')" onerror="this.remove()"></div>' +
+        '<div class="hero-bg" style="' + av + '">' + heroPhoto(emp) + '</div>' +
         '<div class="hero-mark"><span>' + esc(emp.initials) + '</span></div>' +
-        (emp.online ? '<div class="hero-chip"><span class="dot"></span> Online</div>' : '<div class="hero-chip" style="background:rgba(255,255,255,.14)">' + esc(emp.location) + '</div>') +
+        (emp.online ? '<div class="hero-chip"><span class="dot"></span> Online</div>' : emp.location ? '<div class="hero-chip" style="background:rgba(255,255,255,.14)">' + esc(emp.location) + '</div>' : '') +
         '<div class="hero-info"><div class="hero-name">' + esc(emp.name) + '</div><div class="hero-role">' + esc(emp.designation) + '</div>' +
           (emp._co ? '<div class="hero-company">' + coTile(emp._co) + '<span class="co-cname">' + esc(tcase(emp._co.name)) + '</span></div>' : '') +
         '</div>' +
@@ -506,19 +583,22 @@
     var h = e.hue != null ? e.hue : 220;
     return 'background:linear-gradient(140deg, hsl(' + h + ',66%,55%), hsl(' + ((h + 45) % 360) + ',60%,42%))';
   }
-  function photoURL(e) {
-    var s = String(e.email || e.id || e.name || ''), x = 0;
-    for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0;
-    var g = (x % 2) ? 'women' : 'men';
-    if (window.lcPhoto) return window.lcPhoto(s, g, 480);
-    return 'https://randomuser.me/api/portraits/' + g + '/' + (x % 100) + '.jpg';
+  // Real photos only: the record's own photo_url, else no <img> so the
+  // gradient + initials mark shows. A broken URL removes itself.
+  function heroPhoto(e) {
+    if (!e.photo_url) return '';
+    return '<img class="hero-photo" src="' + esc(e.photo_url) + '" alt="" onload="this.closest(\'.hero\').classList.add(\'has-photo\')" onerror="this.remove()">';
   }
   function fmtMin(m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+  // joining_date is free text: "DD-Mon-YYYY" (portal format) or anything
+  // Date can parse (e.g. "2024-03-15"); blank/unparseable → 0 months.
   function tenure(joining) {
     var mo = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
-    var p = String(joining).split('-'); var jd = new Date(parseInt(p[2], 10), mo[p[1]] || 0, parseInt(p[0], 10) || 1);
+    var s = String(joining || ''), p = s.split('-'), jd;
+    if (p.length === 3 && mo[p[1]] != null) jd = new Date(parseInt(p[2], 10), mo[p[1]], parseInt(p[0], 10) || 1);
+    else jd = new Date(s);
     var now = new Date(); var months = (now.getFullYear() - jd.getFullYear()) * 12 + (now.getMonth() - jd.getMonth());
-    if (months < 0) months = 0;
+    if (!(months > 0)) months = 0;
     return { years: Math.floor(months / 12), months: months % 12, totalMonths: months };
   }
   function countUp(el, target, suffix, isFloat) {
@@ -542,25 +622,6 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function strHash(s) { var x = 0; for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; return x; }
   function hash(x) { x = (x ^ (x >>> 16)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; x = (x ^ (x >>> 13)) >>> 0; x = Math.imul(x, 3266489917) >>> 0; return (x ^ (x >>> 16)) >>> 0; }
-
-  /* ---------- offline roster (mirrors js/directory.js) ---------- */
-  function genRoster(n) {
-    var first = ['Toni','Wade','Leslie','Robert','Jacob','Jane','Esther','Jerome','Kathryn','Courtney','Devon','Priya','Ahmed','Fatima','Noor','David','Aisha','Michael','Lisa','James','Sofia','Omar','Hana','Ravi','Mei','Carlos','Zara','Ibrahim','Elena','Kofi','Yuki','Amara','Dilan','Nadia','Sanjay','Leah','Marcus','Tara','Yusuf','Ingrid'];
-    var last = ['Kross','Warren','Alexander','Fox','Jones','Cooper','Howard','Bell','Murphy','Henry','Lane','Sharma','Al-Rashid','Al-Hassan','Abdullah','Lee','Mohamed','Chen','Thompson','Wilson','Rossi','Khalid','Silva','Patel','Tanaka','Mendez','Okafor','Nguyen','Costa','Mensah'];
-    var roles = [['Product Designer','Design','Product','Designer',true],['UX/UI Designer','Design','Product','Designer',false],['Graphic Designer','Design','Brand','Designer',false],['Web Designer','Design','Web','Designer',false],['iOS Developer','Engineering','Mobile','Developer',false],['Frontend Developer','Engineering','Web','Developer',false],['Backend Developer','Engineering','Platform','Developer',false],['DevOps Engineer','Engineering','Infrastructure','Developer',true],['Engineering Manager','Engineering','Platform','Developer',true],['HR Officer','Human Resources','People Ops','HR',false],['HR Business Partner','Human Resources','People Ops','HR',true],['Finance Officer','Finance','Accounting','Finance',false],['Finance Director','Finance','Accounting','Finance',true],['Marketing Manager','Marketing','Growth','Marketing',true],['Content Strategist','Marketing','Growth','Marketing',false],['Operations Lead','Operations','Delivery','Operations',true],['IT Support Analyst','Information Technology','Support','IT',false],['Network Engineer','Information Technology','Infrastructure','IT',false],['QA Engineer','Engineering','Quality','Developer',false],['Data Analyst','Operations','Analytics','Analyst',false]];
-    var locs = ['HQ — Main Building','HQ — Block A, Floor 2','Campus A','Campus B','Remote'];
-    var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    var out = [];
-    for (var i = 0; i < n; i++) {
-      var v = hash(i + 1);
-      var fn = first[v % first.length], ln = last[(v >>> 5) % last.length], r = roles[(v >>> 10) % roles.length], loc = locs[(v >>> 15) % locs.length];
-      var senior = r[4], cat = senior ? 'Management' : 'Non-Management';
-      var day = 1 + (v % 28), mon = months[(v >>> 3) % 12], yr = 2020 + ((v >>> 7) % 5);
-      out.push({ id: 'emp_' + pad(i + 1), name: fn + ' ' + ln, designation: r[0], department: r[1], function: r[2], category: cat, tags: [r[3], cat], emp_code: 'EMP-' + yr + '-' + (1000 + (i * 7 % 9000)), joining_date: (day < 10 ? '0' + day : day) + '-' + mon + '-' + yr, email: (fn + '.' + ln.replace(/-/g, '')).toLowerCase() + '@lyceum.edu', phone: '+968 24', location: loc, reports_to: senior ? 'Office of the CEO' : 'Department Head', initials: (fn[0] + ln[0]).toUpperCase(), hue: v % 360, online: v % 3 === 0 });
-    }
-    return out;
-  }
-  function pad(n) { return n < 10 ? '00' + n : n < 100 ? '0' + n : '' + n; }
 
   if (document.readyState !== 'loading') init();
   else document.addEventListener('DOMContentLoaded', init);

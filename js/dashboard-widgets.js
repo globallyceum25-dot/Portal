@@ -12,7 +12,7 @@
 
   /* ---------------- Data (deterministic demo data) ---------------- */
   var DATA = {
-    user: { name: 'LGH IT Test', first: 'LGH IT Test', role: 'IT Governance Lead', dept: 'Information Technology', avatar: 'LT', photo: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=640&h=760&q=80&crop=faces', company: 'Lyceum Global Holdings', companyLogo: 'assets/logo.png' },
+    user: { name: '', first: '', role: '', dept: '', avatar: '', photo: '', company: 'Lyceum Global Holdings', companyLogo: 'assets/logo.png' },  // filled from the signed-in account (main.js → lc-identity)
     devices: [
       { name: 'MacBook Pro 16" (M3)', meta: 'Asset LGH-IT-2043 · macOS 15', ico: 'laptop', status: 'Active', c: '#22C55E' },
       { name: 'iPhone 14 Pro', meta: 'Asset LGH-MB-1187 · iOS 18', ico: 'phone', status: 'Active', c: '#22C55E' },
@@ -68,6 +68,19 @@
     ]
   };
 
+  /* ---- Tasks due today — same task source as the Tasks page: live Supabase
+     rows via LCData when that script is on the page, else the 'lc-tasks'
+     store. No tasks → 0 ("no tasks due today"). ---- */
+  function dueTodayCount(list) {
+    var d = new Date();
+    var today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return (list || []).filter(function (t) { return t && !t.completed && t.dueDate === today; }).length;
+  }
+  function localTasks() {
+    try { var l = JSON.parse(localStorage.getItem('lc-tasks') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  var dueToday = dueTodayCount(localTasks());
+
   /* ---------------- small icon set ---------------- */
   function ic(name) {
     var p = {
@@ -117,10 +130,10 @@
           '<span><span class="hc-name">' + esc(u.company) + '</span><span class="hc-sub">' + esc(u.dept) + '</span></span>' +
         '</div>' : '') +
         '<div class="hero-hi">' + esc(day) + '</div>' +
-        '<div class="hero-name">Welcome back, ' + esc(u.first) + '</div>' +
-        '<div class="hero-sub">You have <b style="color:#fff">3 tasks due</b> today and <b style="color:#fff">2 inquiries</b> awaiting response. Your SLA health is excellent this month.</div>' +
+        '<div class="hero-name">Welcome back' + (u.first ? ', ' + esc(u.first) : '') + '</div>' +
+        '<div class="hero-sub">You have <b style="color:#fff">' + (dueToday ? dueToday + ' task' + (dueToday === 1 ? '' : 's') : 'no tasks') + ' due</b> today and <b style="color:#fff">2 inquiries</b> awaiting response. Your SLA health is excellent this month.</div>' +
         '<div class="hero-pills">' +
-          '<div class="hero-pill"><span class="dot" style="background:#4F6EF7"></span><div><b>' + num(3) + '</b><small>Due today</small></div></div>' +
+          '<div class="hero-pill"><span class="dot" style="background:#4F6EF7"></span><div><b>' + num(dueToday) + '</b><small>Due today</small></div></div>' +
           '<div class="hero-pill"><span class="dot" style="background:#22C55E"></span><div><b>' + num(97, { suf: '%' }) + '</b><small>Attendance</small></div></div>' +
           '<div class="hero-pill"><span class="dot" style="background:#EAB308"></span><div><b>' + num(4.6, { dec: 1 }) + '</b><small>Appraisal</small></div></div>' +
         '</div>' +
@@ -673,6 +686,25 @@
     ensureNew();
     render();
 
+    // Swap in the live Supabase task count when the data layer is loaded.
+    if (window.LCData) {
+      window.LCData.tasks().then(function (d) {
+        if (d.source !== 'supabase') return;
+        var n = dueTodayCount(d.rows);
+        if (n !== dueToday) { dueToday = n; render(); }
+      }).catch(function () {});
+    }
+
+    // Show the signed-in account in the welcome hero (published by main.js).
+    function useIdentity(id) {
+      if (!id) return;
+      DATA.user.name = id.name; DATA.user.first = id.first; DATA.user.avatar = id.initials;
+      DATA.user.role = id.role; DATA.user.dept = id.dept || id.role; DATA.user.photo = id.photo;
+      render();
+    }
+    if (window.LCIdentity) useIdentity(window.LCIdentity);
+    document.addEventListener('lc-identity', function (e) { useIdentity(e.detail); });
+
     $('addBtn').addEventListener('click', openModal);
     $('wmClose').addEventListener('click', closeModal);
     $('wmOverlay').addEventListener('click', function (e) { if (e.target === $('wmOverlay')) closeModal(); });
@@ -711,7 +743,7 @@
     window.addEventListener('resize', reflow);
 
     window.addEventListener('load', function () {
-      setTimeout(function () { if (window.showToast) showToast('Welcome back, ' + DATA.user.first + '! 👋', 'Drag a tile’s corner to resize it across the 6 columns.', 'info'); }, 700);
+      setTimeout(function () { if (window.showToast) showToast('Welcome back' + (DATA.user.first ? ', ' + DATA.user.first : '') + '! 👋', 'Drag a tile’s corner to resize it across the 6 columns.', 'info'); }, 700);
     });
   }
   function closeSizePop() { var p = document.getElementById('sizePop'); if (p) p.classList.remove('show'); sizePopTile = null; }

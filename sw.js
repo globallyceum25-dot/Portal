@@ -9,7 +9,7 @@
    ============================================================ */
 'use strict';
 
-var VERSION = 'lc-pwa-v1';
+var VERSION = 'lc-pwa-v3';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 
@@ -68,12 +68,15 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  // Same-origin static assets: stale-while-revalidate.
+  // Same-origin static assets: stale-while-revalidate. Refresh precached
+  // shell files in SHELL itself — caches.match() checks SHELL first, so a
+  // fresh copy written only to RUNTIME would never be served.
   if (sameOrigin(url) && isStaticAsset(url)) {
+    var bucket = PRECACHE.indexOf(url.pathname) > -1 ? SHELL : RUNTIME;
     e.respondWith(
       caches.match(req).then(function (hit) {
         var net = fetch(req).then(function (res) {
-          if (res && res.status === 200) { var copy = res.clone(); caches.open(RUNTIME).then(function (c) { c.put(req, copy); }); }
+          if (res && res.status === 200) { var copy = res.clone(); caches.open(bucket).then(function (c) { c.put(req, copy); }); }
           return res;
         }).catch(function () { return hit; });
         return hit || net;

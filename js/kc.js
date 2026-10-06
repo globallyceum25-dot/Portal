@@ -19,55 +19,7 @@
   };
   var TYPE = { PDF: 'type-pdf', Word: 'type-word', Excel: 'type-excel' };
 
-  var DOCS = [
-    { id: 'emp-handbook', title: 'Employee Handbook 2025', cat: 'hr-policies', type: 'PDF', pages: 124, updated: 'Jan 2025', views: 2150, featured: true, icon: '📘',
-      summary: 'The official Lyceum Connect employee handbook outlining corporate routines, dress codes, leave accruals, conduct standards and organisational guidelines.' },
-    { id: 'annual-leave', title: 'Annual Leave Policy', cat: 'hr-policies', type: 'PDF', pages: 15, updated: 'Dec 2024', views: 1240, icon: '📄',
-      summary: 'Rules governing leave scheduling, carry-over limits, balance calculation and encashment on separation.' },
-    { id: 'medical-leave', title: 'Medical Leave Policy', cat: 'hr-policies', type: 'PDF', pages: 8, updated: 'Nov 2024', views: 980, icon: '📄',
-      summary: 'Guidelines for sick-leave declarations, medical certification procedures and long-term health leave.' },
-    { id: 'code-conduct', title: 'Code of Conduct', cat: 'hr-policies', type: 'PDF', pages: 24, updated: 'Feb 2025', views: 2150, icon: '📄',
-      summary: 'Core principles on transparency, legal compliance, workplace ethics, conflicts of interest and anti-harassment.' },
-    { id: 'perf-review', title: 'Performance Review Guidelines', cat: 'hr-policies', type: 'PDF', pages: 32, updated: 'Jan 2025', views: 876, icon: '📄',
-      summary: 'Process instructions for annual appraisals, self-evaluation, scoring matrices and objective setting.' },
-
-    { id: 'it-security', title: 'IT Security Policy v3', cat: 'it-policies', type: 'PDF', pages: 48, updated: 'Mar 2025', views: 1890, featured: true, icon: '🛡️',
-      summary: 'Guidelines on remote access, Active Directory password rules, VPN connectivity, software licensing, asset handling and client-information protection.' },
-    { id: 'aup', title: 'Acceptable Use Policy', cat: 'it-policies', type: 'PDF', pages: 12, updated: 'Feb 2025', views: 1890, icon: '📄',
-      summary: 'Standard rules for corporate device usage, personal email constraints and web-access filtering.' },
-    { id: 'password', title: 'Password Management Policy', cat: 'it-policies', type: 'PDF', pages: 6, updated: 'Mar 2025', views: 2340, icon: '📄',
-      summary: 'Multi-factor authentication rules, rotation requirements, complexity constraints and vault guidance.' },
-    { id: 'remote-work', title: 'Remote Work Guidelines', cat: 'it-policies', type: 'PDF', pages: 10, updated: 'Jan 2025', views: 1120, icon: '📄',
-      summary: 'Data-encryption rules, home-network configuration and virtual private network setup.' },
-    { id: 'data-protection', title: 'Data Protection Policy', cat: 'it-policies', type: 'PDF', pages: 28, updated: 'Feb 2025', views: 654, icon: '📄',
-      summary: 'Compliance guidance on user privacy, archival limits and secure file-deletion policies.' },
-
-    { id: 'hs-manual', title: 'Health & Safety Manual', cat: 'operations', type: 'PDF', pages: 96, updated: 'Feb 2025', views: 1120, featured: true, icon: '🏥',
-      summary: 'Emergency assembly plans, chemical-storage protocols, incident actions, fire-prevention mechanisms and workspace hazard-audit standards.' },
-    { id: 'sop-facilities', title: 'Facilities SOP Handbook', cat: 'operations', type: 'PDF', pages: 40, updated: 'Jan 2025', views: 512, icon: '📄',
-      summary: 'Standard operating procedures for maintenance, cleaning, access control and vendor coordination.' },
-    { id: 'bcp', title: 'Business Continuity Plan', cat: 'operations', type: 'PDF', pages: 22, updated: 'Dec 2024', views: 388, icon: '📄',
-      summary: 'Continuity strategy covering critical-service recovery, communication trees and disaster response.' },
-
-    { id: 'travel-expense', title: 'Travel & Expense Policy', cat: 'finance', type: 'PDF', pages: 18, updated: 'Jan 2025', views: 543, icon: '📄',
-      summary: 'Flight booking rules, per-diem allowances, accommodation limits and reimbursement procedures.' },
-    { id: 'procurement', title: 'Procurement Policy', cat: 'finance', type: 'PDF', pages: 20, updated: 'Feb 2025', views: 410, icon: '📄',
-      summary: 'Approval thresholds, vendor selection, competitive-bidding requirements and purchase-order workflow.' },
-
-    { id: 'privacy-notice', title: 'Data Privacy Notice', cat: 'legal', type: 'PDF', pages: 14, updated: 'Feb 2025', views: 622, icon: '⚖️',
-      summary: 'How the Group collects, processes and retains personal data, and the rights available to data subjects.' },
-    { id: 'vendor-agreement', title: 'Vendor Agreement Template', cat: 'legal', type: 'Word', pages: 9, updated: 'Nov 2024', views: 240, icon: '📄',
-      summary: 'Standard master services agreement template for engaging external vendors and contractors.' },
-
-    { id: 'leave-form', title: 'Leave Application Form', cat: 'templates', type: 'Word', pages: 1, updated: 'Jan 2025', views: 3210, icon: '📝',
-      summary: 'Standard form for requesting and approving annual leave.' },
-    { id: 'expense-form', title: 'Expense Claim Form', cat: 'templates', type: 'Excel', pages: 1, updated: 'Jan 2025', views: 2870, icon: '📊',
-      summary: 'Spreadsheet for logging out-of-pocket expenses and attaching receipts.' },
-    { id: 'asset-form', title: 'Asset Request Form', cat: 'templates', type: 'PDF', pages: 2, updated: 'Dec 2024', views: 1450, icon: '📝',
-      summary: 'Hardware requisition form with specification selectors and approval routing.' },
-    { id: 'meeting-template', title: 'Meeting Request Template', cat: 'templates', type: 'Word', pages: 1, updated: 'Nov 2024', views: 987, icon: '📝',
-      summary: 'Standard agenda layout for scheduling executive meetings.' }
-  ];
+  var DOCS = [];   // filled from Supabase (documents table) once signed in
   var byId = {}; DOCS.forEach(function (d) { byId[d.id] = d; });
 
   /* ---------------- document content generator ---------------- */
@@ -151,10 +103,14 @@
   function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(n % 1000 === 0 ? 0 : 1) + 'k' : n; }
   function metaLine(d) { return d.type + ' · ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') + ' · Updated ' + d.updated; }
 
+  var CAT_OTHER = { label: 'Other Documents', icon: '📄', color: '#64748B', bg: 'var(--bg-tertiary)' };
+  function catOf(d) { return CAT[d.cat] || CAT_OTHER; }
+
   function renderFeatured() {
     var feat = DOCS.filter(function (d) { return d.featured; });
+    $('featuredSection').style.display = feat.length ? '' : 'none';
     $('featuredSection').innerHTML = feat.map(function (d, i) {
-      var c = CAT[d.cat];
+      var c = catOf(d);
       return '<div class="featured-card" data-open="' + d.id + '" style="--i:' + i + '; --fc-color:' + c.color + '; --fc-bg:' + c.bg + '; --fc-glow:' + c.color + '2e">' +
         '<div class="fc-header"><span class="fc-icon">' + d.icon + '</span><span class="fc-badge">' + esc(c.label.split(' ')[0]) + '</span></div>' +
         '<div class="fc-title">' + esc(d.title) + '</div>' +
@@ -174,14 +130,18 @@
   }
 
   function renderSections() {
-    var html = Object.keys(CAT).map(function (catKey) {
-      var docs = DOCS.filter(function (d) { return d.cat === catKey; });
+    var html = Object.keys(CAT).concat('other').map(function (catKey) {
+      var docs = DOCS.filter(function (d) { return catKey === 'other' ? !CAT[d.cat] : d.cat === catKey; });
       if (!docs.length) return '';
-      var c = CAT[catKey];
+      var c = CAT[catKey] || CAT_OTHER;
       return '<div class="doc-list-section" data-doc-cat="' + catKey + '">' +
-        '<div class="dls-head"><span class="si" style="background:' + c.bg + '">' + c.icon + '</span><h3>' + esc(c.label) + '</h3><span class="cnt">' + docs.length + ' documents</span></div>' +
+        '<div class="dls-head"><span class="si" style="background:' + c.bg + '">' + c.icon + '</span><h3>' + esc(c.label) + '</h3><span class="cnt">' + docs.length + ' document' + (docs.length === 1 ? '' : 's') + '</span></div>' +
         docs.map(docRow).join('') + '</div>';
     }).join('');
+    if (!DOCS.length) {
+      html = '<div class="doc-list-section" data-doc-cat="empty"><div class="dls-head"><span class="si" style="background:var(--bg-tertiary)">📂</span><h3>No documents yet</h3></div>' +
+        '<p style="margin:0;padding:4px 2px 8px;color:var(--text-secondary);font-size:13px">Policies, manuals and forms published by your administrators will appear here.</p></div>';
+    }
     // FAQs section
     html += faqSection();
     $('documentListsContainer').innerHTML = html;
@@ -203,11 +163,29 @@
       }).join('') + '</div>';
   }
 
+  // Header stats (total, added this month, most viewed) from the live catalogue.
+  function renderStats() {
+    var cnts = document.querySelectorAll('.kc-stats .cnt[data-to]');
+    var now = new Date();
+    var thisMonth = DOCS.filter(function (d) {
+      var t = d.created_at ? new Date(d.created_at) : null;
+      return t && t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
+    }).length;
+    if (cnts[0]) cnts[0].dataset.to = DOCS.length;
+    if (cnts[1]) cnts[1].dataset.to = thisMonth;
+    var top = DOCS.slice().sort(function (a, b) { return (b.views || 0) - (a.views || 0); })[0];
+    var big = document.querySelector('.kc-stats .big');
+    if (big) big.textContent = top ? top.title : '—';
+    var ft = $('featuredTitle'); if (ft) ft.style.display = DOCS.some(function (d) { return d.featured; }) ? '' : 'none';
+  }
+
+  // Most-viewed documents as quick-access chips.
   function renderRecent() {
-    var ids = ['emp-handbook', 'it-security', 'annual-leave', 'expense-form'];
-    $('recentRow').innerHTML = ids.map(function (id) {
-      var d = byId[id]; if (!d) return '';
-      return '<div class="recent-chip" data-open="' + id + '">' + d.icon + ' ' + esc(d.title) + '</div>';
+    var top = DOCS.slice().sort(function (a, b) { return (b.views || 0) - (a.views || 0); }).slice(0, 4);
+    var title = $('recentRow').previousElementSibling;
+    if (title) title.style.display = top.length ? '' : 'none';
+    $('recentRow').innerHTML = top.map(function (d) {
+      return '<div class="recent-chip" data-open="' + esc(d.id) + '">' + (d.icon || '📄') + ' ' + esc(d.title) + '</div>';
     }).join('');
   }
 
@@ -288,14 +266,15 @@
     try {
       if (window.LCData) {
         var live = await window.LCData.documents();
-        if (live.source === 'supabase' && live.rows.length) {
+        if (live.source === 'supabase') {
           DOCS.length = 0;
           Array.prototype.push.apply(DOCS, live.rows);
           byId = {}; DOCS.forEach(function (d) { byId[d.id] = d; });
         }
       }
-    } catch (e) { /* keep demo docs */ }
+    } catch (e) { /* no live catalogue — empty state */ }
 
+    renderStats();
     renderFeatured();
     renderSections();
     renderRecent();

@@ -712,7 +712,7 @@
       <a href="request-tracking.html" class="nav-item active">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
         <span class="nav-item-text">My Requests</span>
-        <span class="nav-badge">3</span>
+        <span class="nav-badge" style="display:none">0</span>
       </a>
       <div class="sidebar-section-label">Resources</div>
       <a href="knowledge-center.html" class="nav-item">
@@ -783,24 +783,8 @@
               <button class="btn btn-ghost btn-sm">Mark all read</button>
             </div>
             <div class="notif-item">
-              <div class="notif-dot-badge"></div>
               <div>
-                <div class="notif-text"><strong>REQ-2025-047</strong> has been assigned to IT Support team.</div>
-                <span class="notif-time">2 hours ago</span>
-              </div>
-            </div>
-            <div class="notif-item">
-              <div class="notif-dot-badge"></div>
-              <div>
-                <div class="notif-text"><strong>REQ-2025-046</strong> is pending your approval.</div>
-                <span class="notif-time">5 hours ago</span>
-              </div>
-            </div>
-            <div class="notif-item">
-              <div class="notif-dot-badge" style="background:#22C55E"></div>
-              <div>
-                <div class="notif-text"><strong>REQ-2025-045</strong> has been completed.</div>
-                <span class="notif-time">Yesterday</span>
+                <div class="notif-text">No new notifications.</div>
               </div>
             </div>
           </div>
@@ -846,7 +830,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">2</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Open</div>
           </div>
         </div>
@@ -855,7 +839,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">1</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Pending Approval</div>
           </div>
         </div>
@@ -864,7 +848,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">3</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">In Progress</div>
           </div>
         </div>
@@ -873,7 +857,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">14</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Completed</div>
           </div>
         </div>
@@ -943,11 +927,11 @@
 
       <!-- Tabs -->
       <div class="req-tabs">
-        <div class="req-tab active" data-tab="all" onclick="switchTab('all')">All Requests <span class="tab-count">8</span></div>
-        <div class="req-tab" data-tab="open" onclick="switchTab('open')">Open <span class="tab-count">2</span></div>
-        <div class="req-tab" data-tab="pending" onclick="switchTab('pending')">Pending <span class="tab-count">1</span></div>
-        <div class="req-tab" data-tab="inprogress" onclick="switchTab('inprogress')">In Progress <span class="tab-count">3</span></div>
-        <div class="req-tab" data-tab="completed" onclick="switchTab('completed')">Completed <span class="tab-count">14</span></div>
+        <div class="req-tab active" data-tab="all" onclick="switchTab('all')">All Requests <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="open" onclick="switchTab('open')">Open <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="pending" onclick="switchTab('pending')">Pending <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="inprogress" onclick="switchTab('inprogress')">In Progress <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="completed" onclick="switchTab('completed')">Completed <span class="tab-count">0</span></div>
       </div>
 
       <!-- Requests Table -->
@@ -973,8 +957,9 @@
           <div class="empty-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           </div>
-          <h3>No requests found</h3>
-          <p>Try adjusting your filters or search query.</p>
+          <h3 id="emptyTitle">Loading requests…</h3>
+          <p id="emptyMsg"></p>
+          <a href="service-catalog.html" class="btn btn-primary btn-sm" id="emptyCta" style="display:none;margin-top:var(--space-4)">Raise a request</a>
         </div>
       </div>
 
@@ -987,8 +972,8 @@
   <div class="side-panel" id="detailPanel">
     <div class="sp-header">
       <div class="sp-title-block">
-        <div class="sp-req-id" id="sp-id">REQ-2025-047</div>
-        <div class="sp-req-title" id="sp-title">IT Support - Laptop Overheating</div>
+        <div class="sp-req-id" id="sp-id"></div>
+        <div class="sp-req-title" id="sp-title"></div>
         <div class="sp-meta-row">
           <span id="sp-status-pill"></span>
           <span id="sp-priority-badge"></span>
@@ -1017,11 +1002,11 @@
       <div class="sp-section-label" style="margin-top:var(--space-5)">SLA Progress</div>
       <div class="sla-bar-wrap">
         <div class="sla-bar-header">
-          <span id="sp-sla-label">On Track</span>
-          <span id="sp-sla-pct">68%</span>
+          <span id="sp-sla-label"></span>
+          <span id="sp-sla-pct"></span>
         </div>
         <div class="sla-track">
-          <div class="sla-fill good" id="sp-sla-fill" style="width:68%"></div>
+          <div class="sla-fill good" id="sp-sla-fill" style="width:0%"></div>
         </div>
         <div style="display:flex;justify-content:space-between;margin-top:var(--space-1);font-size:0.72rem;color:var(--text-tertiary)">
           <span id="sp-sla-start"></span>
@@ -1055,155 +1040,19 @@
 // ═══════════════════════════════════════════════════════════
 // DATA
 // ═══════════════════════════════════════════════════════════
-let requests = [
-  {
-    id: 'REQ-2025-047', service: 'IT Support - Laptop Overheating', cat: 'IT',
-    priority: 'high', status: 'inprogress',
-    created: '28 May 2025', sla: '29 May 2025', slaOverdue: true,
-    assignedTo: 'Mark Johnson', assignedDept: 'IT Support',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 95,
-    comments: [
-      { initials: 'MJ', name: 'Mark Johnson', time: '28 May, 10:42 AM', text: 'Ticket received and assigned. Reviewing hardware diagnostics.' },
-      { initials: 'SP', name: 'Sudaraka Perera', time: '28 May, 11:15 AM', text: 'Please note the laptop also shuts down intermittently under load.' },
-      { initials: 'MJ', name: 'Mark Johnson', time: '28 May, 3:00 PM', text: 'Running thermal tests. Likely dust clog in cooling fan — will clean or replace.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '28 May 2025, 09:30 AM', desc: 'Request submitted via Service Portal', state: 'done' },
-      { label: 'Under Review', time: '28 May 2025, 09:45 AM', desc: 'Ticket reviewed and categorised as hardware issue', state: 'done' },
-      { label: 'Approved', time: '28 May 2025, 10:00 AM', desc: 'Approved by IT Manager for hardware intervention', state: 'done' },
-      { label: 'In Progress', time: '28 May 2025, 10:42 AM', desc: 'Assigned to Mark Johnson, IT Support Level 2', state: 'active' },
-      { label: 'Completed', time: '—', desc: 'Pending resolution', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-046', service: 'Service Letter Request', cat: 'HR',
-    priority: 'medium', status: 'pending',
-    created: '27 May 2025', sla: '30 May 2025', slaOverdue: false,
-    assignedTo: 'Fatima Al-Rashid', assignedDept: 'HR Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 45,
-    comments: [
-      { initials: 'FA', name: 'Fatima Al-Rashid', time: '27 May, 2:15 PM', text: 'Request received. Pending line manager approval before processing.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '27 May 2025, 01:20 PM', desc: 'Request submitted via Service Portal', state: 'done' },
-      { label: 'Under Review', time: '27 May 2025, 02:10 PM', desc: 'Request reviewed by HR team', state: 'done' },
-      { label: 'Approved', time: '—', desc: 'Awaiting line manager approval', state: 'active' },
-      { label: 'In Progress', time: '—', desc: 'Pending approval', state: 'pending' },
-      { label: 'Completed', time: '—', desc: 'Pending', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-045', service: 'Company Vehicle Booking - VIP Shuttle', cat: 'Admin',
-    priority: 'low', status: 'completed',
-    created: '25 May 2025', sla: '25 May 2025', slaOverdue: false,
-    assignedTo: 'Omar Hassan', assignedDept: 'Admin & Facilities',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'OH', name: 'Omar Hassan', time: '25 May, 08:55 AM', text: 'Shuttle vehicle booking confirmed for VIP delegation.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '25 May 2025, 08:00 AM', desc: 'Vehicle booking request submitted', state: 'done' },
-      { label: 'Under Review', time: '25 May 2025, 08:30 AM', desc: 'Vehicle availability checked', state: 'done' },
-      { label: 'Approved', time: '25 May 2025, 08:45 AM', desc: 'Booking approved and vehicle assigned', state: 'done' },
-      { label: 'In Progress', time: '25 May 2025, 10:00 AM', desc: 'Driver assigned and route mapped', state: 'done' },
-      { label: 'Completed', time: '25 May 2025, 01:00 PM', desc: 'Shuttle transport completed successfully', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-044', service: 'AC Not Working - Office 3B', cat: 'FM',
-    priority: 'high', status: 'inprogress',
-    created: '24 May 2025', sla: '25 May 2025', slaOverdue: true,
-    assignedTo: 'Ravi Kumar', assignedDept: 'Facilities Management',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 110,
-    comments: [
-      { initials: 'RK', name: 'Ravi Kumar', time: '24 May, 11:00 AM', text: 'Technician dispatched. Identified compressor fault — spare part ordered.' },
-      { initials: 'SP', name: 'Sudaraka Perera', time: '25 May, 09:00 AM', text: 'Temperature in office 3B is unbearable. Please escalate.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '24 May 2025, 09:30 AM', desc: 'AC fault reported via portal', state: 'done' },
-      { label: 'Under Review', time: '24 May 2025, 10:00 AM', desc: 'FM team acknowledged and dispatched technician', state: 'done' },
-      { label: 'Approved', time: '24 May 2025, 10:30 AM', desc: 'Repair work approved', state: 'done' },
-      { label: 'In Progress', time: '24 May 2025, 11:00 AM', desc: 'Awaiting spare part delivery', state: 'active' },
-      { label: 'Completed', time: '—', desc: 'Pending part replacement', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-043', service: 'Software Installation - Adobe', cat: 'IT',
-    priority: 'medium', status: 'open',
-    created: '23 May 2025', sla: '28 May 2025', slaOverdue: false,
-    assignedTo: 'Unassigned', assignedDept: 'IT Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 20,
-    comments: [],
-    timeline: [
-      { label: 'Submitted', time: '23 May 2025, 02:15 PM', desc: 'Software request submitted with license justification', state: 'done' },
-      { label: 'Under Review', time: '—', desc: 'Awaiting IT team review', state: 'active' },
-      { label: 'Approved', time: '—', desc: 'Pending approval', state: 'pending' },
-      { label: 'In Progress', time: '—', desc: 'Pending', state: 'pending' },
-      { label: 'Completed', time: '—', desc: 'Pending', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-042', service: 'Bank Detail Update', cat: 'HR',
-    priority: 'low', status: 'completed',
-    created: '20 May 2025', sla: '22 May 2025', slaOverdue: false,
-    assignedTo: 'Fatima Al-Rashid', assignedDept: 'HR Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'FA', name: 'Fatima Al-Rashid', time: '21 May, 10:00 AM', text: 'Bank details have been updated in the payroll system. Changes effective next cycle.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '20 May 2025, 09:00 AM', desc: 'Bank detail update request submitted', state: 'done' },
-      { label: 'Under Review', time: '20 May 2025, 10:30 AM', desc: 'Documents verified', state: 'done' },
-      { label: 'Approved', time: '21 May 2025, 09:00 AM', desc: 'Approved by Payroll Manager', state: 'done' },
-      { label: 'In Progress', time: '21 May 2025, 09:30 AM', desc: 'Updating records in HR system', state: 'done' },
-      { label: 'Completed', time: '21 May 2025, 10:00 AM', desc: 'Bank details updated successfully', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-041', service: 'Stationery Request', cat: 'Admin',
-    priority: 'low', status: 'completed',
-    created: '18 May 2025', sla: '20 May 2025', slaOverdue: false,
-    assignedTo: 'Omar Hassan', assignedDept: 'Admin & Facilities',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'OH', name: 'Omar Hassan', time: '19 May, 03:30 PM', text: 'Stationery items delivered to HR office.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '18 May 2025, 10:00 AM', desc: 'Stationery list submitted', state: 'done' },
-      { label: 'Under Review', time: '18 May 2025, 11:00 AM', desc: 'Stock availability confirmed', state: 'done' },
-      { label: 'Approved', time: '18 May 2025, 11:30 AM', desc: 'Request approved', state: 'done' },
-      { label: 'In Progress', time: '19 May 2025, 02:00 PM', desc: 'Items being prepared for delivery', state: 'done' },
-      { label: 'Completed', time: '19 May 2025, 03:30 PM', desc: 'Items delivered to HR office', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-040', service: 'VPN Access Request', cat: 'IT',
-    priority: 'high', status: 'completed',
-    created: '15 May 2025', sla: '17 May 2025', slaOverdue: false,
-    assignedTo: 'Mark Johnson', assignedDept: 'IT Support',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'MJ', name: 'Mark Johnson', time: '16 May, 09:00 AM', text: 'VPN credentials provisioned and sent to your email.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '15 May 2025, 08:00 AM', desc: 'VPN access request submitted', state: 'done' },
-      { label: 'Under Review', time: '15 May 2025, 09:00 AM', desc: 'Security review conducted', state: 'done' },
-      { label: 'Approved', time: '15 May 2025, 02:00 PM', desc: 'Access approved by IT Security', state: 'done' },
-      { label: 'In Progress', time: '16 May 2025, 08:30 AM', desc: 'Provisioning VPN account', state: 'done' },
-      { label: 'Completed', time: '16 May 2025, 09:00 AM', desc: 'VPN credentials sent to user email', state: 'done' }
-    ]
-  }
-];
+// Starts empty — rows come from Supabase (or the Go backend / offline
+// session fallback below). No demo tickets.
+let requests = [];
+let requestsReady = false; // true once the live Supabase load has settled
 
-// Load session storage requests
+// Escape values before they go into innerHTML (rows are user-written data).
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Offline fallback: requests submitted from request-form.html while neither
+// Supabase nor the Go backend was available (kept in sessionStorage).
+// Replaced by the live list as soon as Supabase loads.
 (function loadSessionRequests() {
   const mockSession = JSON.parse(sessionStorage.getItem('lc-mock-requests') || '[]');
   const catMap = {
@@ -1223,7 +1072,8 @@ let requests = [
     if (requests.some(req => req.id === r.id)) return;
     
     const mappedCat = catMap[r.category] || catMap[r.service] || 'Admin';
-    const cleanPriority = (r.priority || 'medium').toLowerCase();
+    let cleanPriority = (r.priority || 'medium').toLowerCase();
+    if (cleanPriority === 'critical') cleanPriority = 'high';
     const cleanStatus = (r.status || 'open').toLowerCase();
 
     requests.unshift({
@@ -1233,16 +1083,16 @@ let requests = [
       priority: cleanPriority,
       status: cleanStatus,
       created: r.created,
-      sla: r.due === 'Flexible' ? '30 May 2025' : r.due,
+      sla: r.due || 'Flexible',
       slaOverdue: false,
       assignedTo: 'Unassigned',
       assignedDept: mappedCat + ' Support Desk',
-      requestor: 'Sudaraka Perera',
-      requestorDept: 'IT Governance',
-      slaPct: 10,
+      requestor: r.requestor || '—',
+      requestorDept: r.requestorDept || '—',
+      slaPct: 0,
       comments: [],
       timeline: [
-        { label: 'Submitted', time: r.created + ', 02:00 PM', desc: 'Request submitted via Service Portal', state: 'done' },
+        { label: 'Submitted', time: r.created, desc: r.description || 'Request submitted via Service Portal', state: 'done' },
         { label: 'Under Review', time: '—', desc: 'Awaiting team review', state: 'active' },
         { label: 'Approved', time: '—', desc: 'Pending', state: 'pending' },
         { label: 'In Progress', time: '—', desc: 'Pending', state: 'pending' },
@@ -1309,35 +1159,63 @@ function updateCounters() {
   if (kpis.pending) kpis.pending.textContent = counts.pending;
   if (kpis.inprogress) kpis.inprogress.textContent = counts.inprogress;
   if (kpis.completed) kpis.completed.textContent = counts.completed;
+
+  // Sidebar "My Requests" badge = active (not completed) requests.
+  const navBadge = document.querySelector('a[href="request-tracking.html"] .nav-badge');
+  if (navBadge) {
+    const active = counts.open + counts.pending + counts.inprogress;
+    navBadge.textContent = active;
+    navBadge.style.display = active ? '' : 'none';
+  }
 }
+
+// Unknown values from live rows fall back to a neutral pill instead of throwing.
+function statusOf(r)   { return statusConfig[r.status] || { label: r.status || '—', cls: 'status-pill' }; }
+function priorityOf(r) { return priorityConfig[r.priority] || { label: r.priority || '—', cls: '' }; }
 
 function renderTable(data) {
   const tbody = document.getElementById('requestsBody');
   const empty = document.getElementById('emptyState');
   if (!data.length) {
     tbody.innerHTML = '';
+    const title = document.getElementById('emptyTitle');
+    const msg = document.getElementById('emptyMsg');
+    const cta = document.getElementById('emptyCta');
+    if (!requestsReady && !requests.length) {
+      title.textContent = 'Loading requests…';
+      msg.textContent = '';
+      cta.style.display = 'none';
+    } else if (!requests.length) {
+      title.textContent = 'No requests yet';
+      msg.textContent = "You haven't raised any service requests. Pick a service from the catalog to get started.";
+      cta.style.display = 'inline-flex';
+    } else {
+      title.textContent = 'No requests found';
+      msg.textContent = 'Try adjusting your filters or search query.';
+      cta.style.display = 'none';
+    }
     empty.style.display = 'block';
     return;
   }
   empty.style.display = 'none';
   tbody.innerHTML = data.map(r => {
-    const sc = statusConfig[r.status];
-    const pc = priorityConfig[r.priority];
+    const sc = statusOf(r);
+    const pc = priorityOf(r);
     return `
-    <tr onclick="openPanel('${r.id}')">
-      <td><span class="req-id">${r.id}</span></td>
-      <td><div class="req-service">${r.service}</div></td>
-      <td><span class="cat-badge ${catConfig[r.cat]}">${r.cat}</span></td>
+    <tr data-id="${esc(r.id)}" onclick="openPanel(this.dataset.id)">
+      <td><span class="req-id">${esc(r.id)}</span></td>
+      <td><div class="req-service">${esc(r.service)}</div></td>
+      <td><span class="cat-badge ${catConfig[r.cat] || ''}">${esc(r.cat || '—')}</span></td>
       <td>
         <span class="priority-dot ${pc.cls}">
-          ${pc.label}
+          ${esc(pc.label)}
         </span>
       </td>
-      <td><span class="${sc.cls}">${sc.label}</span></td>
-      <td style="font-size:0.82rem;color:var(--text-secondary)">${r.created}</td>
-      <td><span class="sla-due ${r.slaOverdue ? 'overdue' : ''}">${r.sla}${r.slaOverdue ? ' ⚠' : ''}</span></td>
+      <td><span class="${sc.cls}">${esc(sc.label)}</span></td>
+      <td style="font-size:0.82rem;color:var(--text-secondary)">${esc(r.created || '—')}</td>
+      <td><span class="sla-due ${r.slaOverdue ? 'overdue' : ''}">${esc(r.sla || '—')}${r.slaOverdue ? ' ⚠' : ''}</span></td>
       <td>
-        <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openPanel('${r.id}')">
+        <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openPanel(this.closest('tr').dataset.id)">
           View
         </button>
       </td>
@@ -1357,7 +1235,7 @@ function filterTable() {
 
   let filtered = requests.filter(r => {
     const matchTab = activeTab === 'all' || r.status === activeTab;
-    const matchQ   = !q || r.id.toLowerCase().includes(q) || r.service.toLowerCase().includes(q);
+    const matchQ   = !q || String(r.id).toLowerCase().includes(q) || String(r.service || '').toLowerCase().includes(q);
     const matchS   = !s || r.status === s;
     const matchD   = !d || r.cat === d;
     const matchP   = !p || r.priority === p;
@@ -1454,15 +1332,15 @@ function exportCSV() {
 // SIDE PANEL
 // ═══════════════════════════════════════════════════════════
 function openPanel(id) {
-  const r = requests.find(x => x.id === id);
+  const r = requests.find(x => String(x.id) === String(id));
   if (!r) return;
 
-  const sc = statusConfig[r.status];
-  const pc = priorityConfig[r.priority];
+  const sc = statusOf(r);
+  const pc = priorityOf(r);
 
   document.getElementById('sp-id').textContent    = r.id;
-  document.getElementById('sp-title').textContent = r.service;
-  document.getElementById('sp-date').textContent  = 'Created: ' + r.created;
+  document.getElementById('sp-title').textContent = r.service || '';
+  document.getElementById('sp-date').textContent  = 'Created: ' + (r.created || '—');
 
   const statusEl = document.getElementById('sp-status-pill');
   statusEl.className = sc.cls;
@@ -1470,17 +1348,17 @@ function openPanel(id) {
 
   const priEl = document.getElementById('sp-priority-badge');
   priEl.className = `priority-dot ${pc.cls}`;
-  priEl.innerHTML = `<span></span>${pc.label} Priority`;
+  priEl.innerHTML = `<span></span>${esc(pc.label)} Priority`;
 
   // Timeline
-  document.getElementById('sp-timeline').innerHTML = r.timeline.map(t => `
+  document.getElementById('sp-timeline').innerHTML = (r.timeline || []).map(t => `
     <div class="timeline-item ${t.state === 'pending' ? 'pending-step' : ''}">
-      <div class="timeline-dot ${t.state}">
+      <div class="timeline-dot ${esc(t.state)}">
         <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
-      <div class="timeline-title">${t.label}</div>
-      <div class="timeline-time">${t.time}</div>
-      <div class="timeline-desc">${t.desc}</div>
+      <div class="timeline-title">${esc(t.label)}</div>
+      <div class="timeline-time">${esc(t.time)}</div>
+      <div class="timeline-desc">${esc(t.desc)}</div>
     </div>
   `).join('');
 
@@ -1488,28 +1366,28 @@ function openPanel(id) {
   document.getElementById('sp-info-grid').innerHTML = `
     <div class="info-card">
       <div class="info-card-label">Requested By</div>
-      <div class="info-card-value">${r.requestor}</div>
-      <div class="info-card-sub">${r.requestorDept}</div>
+      <div class="info-card-value">${esc(r.requestor || '—')}</div>
+      <div class="info-card-sub">${esc(r.requestorDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">Assigned To</div>
-      <div class="info-card-value">${r.assignedTo}</div>
-      <div class="info-card-sub">${r.assignedDept}</div>
+      <div class="info-card-value">${esc(r.assignedTo || 'Unassigned')}</div>
+      <div class="info-card-sub">${esc(r.assignedDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">Category</div>
-      <div class="info-card-value">${r.cat}</div>
-      <div class="info-card-sub">${r.assignedDept}</div>
+      <div class="info-card-value">${esc(r.cat || '—')}</div>
+      <div class="info-card-sub">${esc(r.assignedDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">SLA Deadline</div>
-      <div class="info-card-value" style="${r.slaOverdue ? 'color:#DC2626' : ''}">${r.sla}</div>
+      <div class="info-card-value" style="${r.slaOverdue ? 'color:#DC2626' : ''}">${esc(r.sla || '—')}</div>
       <div class="info-card-sub">${r.slaOverdue ? '⚠ Overdue' : 'On Track'}</div>
     </div>
   `;
 
   // SLA
-  const pct = Math.min(r.slaPct, 110);
+  const pct = Math.min(Number(r.slaPct) || 0, 110);
   const fillCls = pct >= 100 ? 'over' : pct >= 70 ? 'warn' : 'good';
   const fillW   = Math.min(pct, 100);
   document.getElementById('sp-sla-label').textContent = pct >= 100 ? 'Overdue' : pct >= 70 ? 'At Risk' : 'On Track';
@@ -1517,21 +1395,22 @@ function openPanel(id) {
   const fill = document.getElementById('sp-sla-fill');
   fill.className = `sla-fill ${fillCls}`;
   fill.style.width = fillW + '%';
-  document.getElementById('sp-sla-start').textContent = 'Started: ' + r.created;
-  document.getElementById('sp-sla-due').textContent   = 'Due: ' + r.sla;
+  document.getElementById('sp-sla-start').textContent = 'Started: ' + (r.created || '—');
+  document.getElementById('sp-sla-due').textContent   = 'Due: ' + (r.sla || '—');
 
   // Comments
   const cList = document.getElementById('sp-comments');
-  if (r.comments.length) {
-    cList.innerHTML = r.comments.map(c => `
+  const comments = r.comments || [];
+  if (comments.length) {
+    cList.innerHTML = comments.map(c => `
       <div class="comment-item">
-        <div class="comment-avatar">${c.initials}</div>
+        <div class="comment-avatar">${esc(c.initials)}</div>
         <div class="comment-bubble">
           <div class="comment-header">
-            <span class="comment-name">${c.name}</span>
-            <span class="comment-time">${c.time}</span>
+            <span class="comment-name">${esc(c.name)}</span>
+            <span class="comment-time">${esc(c.time)}</span>
           </div>
-          <div class="comment-text">${c.text}</div>
+          <div class="comment-text">${esc(c.text)}</div>
         </div>
       </div>
     `).join('');
@@ -1561,16 +1440,20 @@ function addComment() {
   if (p) p.remove();
   const now = new Date();
   const timeStr = now.toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+  // Commenter = the signed-in user shown in the topbar (no hardcoded name).
+  const meName = ((document.querySelector('.topbar-user-name') || {}).textContent || 'You').trim();
+  const meInitials = ((document.querySelector('.topbar-avatar') || {}).textContent || '').trim()
+    || meName.split(/\s+/).map(w => w.charAt(0)).join('').slice(0, 2).toUpperCase();
   const div = document.createElement('div');
   div.className = 'comment-item';
   div.innerHTML = `
-    <div class="comment-avatar">SP</div>
+    <div class="comment-avatar">${esc(meInitials)}</div>
     <div class="comment-bubble">
       <div class="comment-header">
-        <span class="comment-name">Sudaraka Perera</span>
-        <span class="comment-time">${timeStr}</span>
+        <span class="comment-name">${esc(meName)}</span>
+        <span class="comment-time">${esc(timeStr)}</span>
       </div>
-      <div class="comment-text">${text}</div>
+      <div class="comment-text">${esc(text)}</div>
     </div>
   `;
   cList.appendChild(div);
@@ -1604,21 +1487,29 @@ updateCounters();
 renderTable(requests);
 lucide.createIcons();
 
-// Merge live Supabase requests (by id) when signed in — never clobbers demo rows.
-(async function hydrateRequests() {
+// Live Supabase requests. With a real Supabase session (source 'supabase')
+// the live table REPLACES the list — even when empty, which renders the
+// "No requests yet" state. Otherwise ('fallback') the list is left as-is.
+// The promise resolves to the source so the Go-backend script below can
+// stand down when Supabase is live (Supabase wins).
+window.lcSupabaseRequests = (async function hydrateRequests() {
   try {
-    if (!window.LCData) return;
+    if (!window.LCData) return null;
     var d = await window.LCData.requests();
-    if (d.source !== 'supabase' || !d.rows.length) return;
-    var have = {}; requests.forEach(function (r) { have[r.id] = 1; });
-    var add = d.rows.filter(function (r) { return !have[r.id]; });
-    if (!add.length) return;
-    Array.prototype.unshift.apply(requests, add);
+    if (d.source !== 'supabase') return d.source;
+    requests.length = 0;
+    Array.prototype.push.apply(requests, d.rows || []);
+    return 'supabase';
+  } catch (e) {
+    console.warn('requests supabase', e);
+    return null;
+  } finally {
+    requestsReady = true;
     currentRequests = [...requests];
     updateCounters();
     if (typeof filterTable === 'function') filterTable(); else renderTable(requests);
     if (window.lucide) lucide.createIcons();
-  } catch (e) { console.warn('requests supabase', e); }
+  }
 })();
 </script>
 
@@ -1702,6 +1593,9 @@ lucide.createIcons();
   // Load "my requests" plus, for staff, the queues they act on.
   async function load() {
     if (!window.LC || !LC.token()) return;
+    // Supabase wins: once the live Supabase list has loaded, never repoint
+    // the page at the Go backend (waits for that load to settle first).
+    if (window.lcSupabaseRequests && (await window.lcSupabaseRequests) === 'supabase') return;
     if (!(await LC.health())) return;
     var claims = LC.claims() || {};
     var role = claims.role || 'employee';
@@ -1726,7 +1620,8 @@ lucide.createIcons();
     }
 
     // Only repoint when the backend actually returned requests — an empty
-    // response must not wipe the demo / Supabase-merged rows.
+    // response leaves the current list (empty / offline fallback) alone.
+    // `collected` holds backend rows only, so no demo data can come back.
     if (!collected.length) return;
     requests.length = 0;
     Array.prototype.push.apply(requests, collected);

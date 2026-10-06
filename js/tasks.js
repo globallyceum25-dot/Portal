@@ -1,5 +1,8 @@
 /* ============================================================
    LYCEUM CONNECT — TASKS MODULE CONTROLLER
+   Signed in (Supabase session): the live `tasks` table is the source
+   of truth (may be empty) and create / complete / edit / delete write
+   through to it. Otherwise tasks are kept in localStorage.
    ============================================================ */
 
 'use strict';
@@ -19,207 +22,83 @@ window.STAFF_DIRECTORIES = window.STAFF_DIRECTORIES || {
 };
 
 // ──────────────────────────────────────────────
-// SAMPLE DATA — Pre-seed from meeting minutes
+// TASK STORE — live Supabase rows, else localStorage
 // ──────────────────────────────────────────────
-const TASKS_PAGE_SEED = [
-  // Meeting 1: Q3 Budget Review — June 3, 2026
-  {
-    id: 'TSK-SEED-001',
-    title: 'Prepare revised Q3 budget projection with updated enrollment figures',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-12',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-002',
-    title: 'Submit capital expenditure approval form for new campus servers',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-10',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-003',
-    title: 'Consolidate department spend reports and share with finance team',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-004',
-    title: 'Schedule follow-up meeting with procurement for vendor renegotiation',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-09',
-    priority: 'Low',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
+// Live rows (newest first) when LCData.tasks() answered from Supabase — the
+// source of truth, possibly empty. null = no session / query error, so the
+// localStorage store is used as the fallback.
+let liveTasks = null;
 
-  // Meeting 2: IT Infrastructure Planning — June 5, 2026
-  {
-    id: 'TSK-SEED-005',
-    title: 'Audit current network bandwidth across all campus locations',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-15',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-006',
-    title: 'Draft RFP for cloud migration of legacy student records system',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-18',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-007',
-    title: 'Evaluate Azure vs AWS pricing for disaster recovery hosting',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-008',
-    title: 'Complete endpoint security rollout for teacher laptops — Phase 2',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-13',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-
-  // Meeting 3: HR Policy Update — June 7, 2026
-  {
-    id: 'TSK-SEED-009',
-    title: 'Circulate updated work-from-home policy draft to all department heads',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-11',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-010',
-    title: 'Compile employee feedback survey results from May wellbeing check-in',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-16',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-011',
-    title: 'Update onboarding handbook with new mandatory compliance training modules',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-22',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-012',
-    title: 'Confirm new leave approval workflow integration with Lyceum Connect portal',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-19',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-013',
-    title: 'Integrate Bitrock payment gateway APIs into the student portal registrations link',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-25',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-014',
-    title: 'Organize launch event schedule for Zeus Gymnasium corporate wellness challenge',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-18',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-015',
-    title: 'Review and draft lease agreement for the new NCG Warehouse logistics hub',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-016',
-    title: 'Coordinate Nextgen Publications syllabus distribution logistics review',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: true,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  }
-];
-
-/**
- * Seed sample tasks into localStorage if they aren't already present
- */
-function seedTasksPage() {
-  let existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-  const existingIds = existing.map(t => t.id);
-  const missingSamples = TASKS_PAGE_SEED.filter(t => !existingIds.includes(t.id));
-
-  if (missingSamples.length > 0) {
-    existing = [...existing, ...missingSamples];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
-  }
+function loadTasks() {
+  if (liveTasks) return liveTasks.map(t => ({ ...t }));
+  return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 }
+
+function saveTasks(tasks) {
+  if (liveTasks) liveTasks = tasks;
+  else localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+}
+
+// (Re)load the live table. Reminder stamps are UI-only (no column) — keep them.
+async function loadLiveTasks() {
+  if (!window.LCData) return;
+  try {
+    const d = await window.LCData.tasks();
+    if (d.source !== 'supabase') return;
+    const stamps = new Map((liveTasks || []).map(t => [t.id, t.lastReminder]));
+    liveTasks = d.rows.slice().reverse().map(t => (stamps.get(t.id) ? { ...t, lastReminder: stamps.get(t.id) } : t));
+  } catch (e) { /* keep the current list */ }
+}
+
+// App task (camelCase) → Supabase `tasks` row (snake_case).
+function toTaskRow(t) {
+  return {
+    id: t.id,
+    title: t.title,
+    assignee: t.assignee,
+    due_date: t.dueDate || null,
+    priority: t.priority,
+    completed: !!t.completed,
+    meeting_title: t.meetingTitle || null
+  };
+}
+
+// data.js has no delete helper. RLS skips rows silently, so ask for the
+// deleted id back and treat "nothing deleted" as a failure.
+async function deleteLiveTask(id) {
+  const sb = await window.LCSupabaseReady;
+  if (!sb) return { error: { message: 'Supabase is unavailable.' } };
+  const res = await sb.from('tasks').delete().eq('id', id).select('id');
+  if (!res.error && !(res.data || []).length) return { error: { message: 'Task not found or not permitted.' } };
+  return res;
+}
+
+// Await a Supabase write; on failure tell the user and resync from the live table.
+async function syncLive(request, failTitle) {
+  let error = null;
+  try { error = (await request).error; } catch (e) { error = e; }
+  if (!error) return true;
+  console.warn('[tasks] Supabase write failed:', error.message || error);
+  showToast(failTitle, escHtml(error.message || 'Could not reach Supabase.'), 'error');
+  await loadLiveTasks();
+  renderTasksList();
+  populateMeetingFilters();
+  return false;
+}
+
+// Live tasks are shared (any signed-in user can edit them) — escape before innerHTML.
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// A value as a quoted JS string argument inside an inline on* attribute.
+function jsArg(s) { return escHtml(JSON.stringify(String(s))); }
 
 console.log('Lyceum Connect: tasks.js loaded');
 
 async function initTasksModule() {
   console.log('Lyceum Connect: Initializing tasks module...');
-  seedTasksPage();
-  // Merge live Supabase tasks (by id) when signed in — never clobbers local edits.
-  try {
-    if (window.LCData) {
-      const d = await window.LCData.tasks();
-      if (d.source === 'supabase' && d.rows.length) {
-        const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        const ids = new Set(local.map(t => t.id));
-        const add = d.rows.filter(t => !ids.has(t.id));
-        if (add.length) localStorage.setItem(STORAGE_KEY, JSON.stringify([...add, ...local]));
-      }
-    }
-  } catch (e) { /* keep local tasks */ }
+  await loadLiveTasks();
   renderTasksList();
   populateMeetingFilters();
 }
@@ -241,6 +120,10 @@ function predictTaskOutcome(task) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const due = new Date(task.dueDate);
+  // Live rows may have no due date (nullable column) — don't compute NaN / 1970 dates.
+  if (!task.dueDate || isNaN(due)) {
+    return { label: 'No Due Date', icon: '📅', color: '#64748B', bg: '#F1F5F9', confidence: 50, reason: 'Set a due date to get an outcome prediction.' };
+  }
   due.setHours(0, 0, 0, 0);
   const daysLeft = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
   const hasReminder = !!task.lastReminder;
@@ -281,10 +164,22 @@ window.renderTasksList = function renderTasksList() {
   const container = document.getElementById('tasksContainer');
   if (!container) return;
 
-  const tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  const tasks = loadTasks();
 
   // Update Stats Banner
   updateMetricsBanner(tasks);
+
+  // Friendly empty state (e.g. a signed-in user whose live tasks table is empty)
+  if (tasks.length === 0) {
+    container.innerHTML = `
+      <div style="text-align:center; padding:var(--space-8); background:var(--bg-secondary); border:1px dashed var(--border); border-radius:var(--radius-lg); color:var(--text-tertiary)">
+        <div style="font-size:28px; margin-bottom:6px">📋</div>
+        <div style="font-weight:700; font-size:15px; color:var(--text-primary); margin-bottom:4px">No tasks yet</div>
+        <div style="font-size:13px">Click <b>➕ Add Task</b> to create your first action item.</div>
+      </div>
+    `;
+    return;
+  }
 
   // Get filter inputs
   const searchVal = document.getElementById('taskSearchInput')?.value.toLowerCase().trim() || '';
@@ -295,9 +190,9 @@ window.renderTasksList = function renderTasksList() {
   // Apply filters
   const filtered = tasks.filter(task => {
     const matchesSearch = !searchVal ||
-      task.title.toLowerCase().includes(searchVal) ||
-      task.assignee.toLowerCase().includes(searchVal) ||
-      task.meetingTitle.toLowerCase().includes(searchVal);
+      (task.title || '').toLowerCase().includes(searchVal) ||
+      (task.assignee || '').toLowerCase().includes(searchVal) ||
+      (task.meetingTitle || '').toLowerCase().includes(searchVal);
 
     const matchesStatus = statusVal === 'all' ||
       (statusVal === 'active' && !task.completed) ||
@@ -347,7 +242,7 @@ window.renderTasksList = function renderTasksList() {
         </div>
       </div>
       <div style="font-size:11.5px; color:#374151; background:rgba(255,255,255,0.7); border-radius:6px; padding:6px 10px; max-width:280px; line-height:1.4">
-        💡 ${atRisk.length > 0 ? `<b>${atRisk.length} task${atRisk.length>1?'s':''}</b> need immediate attention. Send reminders or reassign to avoid delays.` : `All active tasks appear to be progressing well. Keep monitoring due dates.`}
+        💡 ${atRisk.length > 0 ? `<b>${atRisk.length} task${atRisk.length>1?'s':''}</b> need immediate attention. Send reminders or reassign to avoid delays.` : allActive.length === 0 ? `No active tasks right now — nothing needs attention.` : `All active tasks appear to be progressing well. Keep monitoring due dates.`}
       </div>
     </div>
   `;
@@ -360,21 +255,21 @@ window.renderTasksList = function renderTasksList() {
 
     let reminderText = '';
     if (task.lastReminder) {
-      reminderText = `<span>•</span><span style="color:var(--primary); font-weight:500; display:inline-flex; align-items:center; gap:3px" title="Sent to ${task.lastReminder.recipient}">🔔 Last reminder: ${task.lastReminder.type} (${task.lastReminder.time})</span>`;
+      reminderText = `<span>•</span><span style="color:var(--primary); font-weight:500; display:inline-flex; align-items:center; gap:3px" title="Sent to ${escHtml(task.lastReminder.recipient)}">🔔 Last reminder: ${escHtml(task.lastReminder.type)} (${escHtml(task.lastReminder.time)})</span>`;
     }
 
     return `
       <div style="background:var(--bg-secondary); border:1px solid var(--border); border-left:3px solid ${prediction.color}; border-radius:var(--radius-md); padding:14px var(--space-4); display:flex; align-items:center; justify-content:space-between; gap:16px">
         <div style="display:flex; align-items:center; gap:var(--space-3); flex:1">
-          <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTaskStatus('${task.id}')" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
+          <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTaskStatus(${jsArg(task.id)})" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
           <div style="flex:1">
-            <div style="font-weight:600; font-size:14px; ${textStyle}">${task.title}</div>
+            <div style="font-weight:600; font-size:14px; ${textStyle}">${escHtml(task.title)}</div>
             <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-              <span>👤 Assignee: <b>${task.assignee}</b></span>
+              <span>👤 Assignee: <b>${escHtml(task.assignee || 'Unassigned')}</b></span>
               <span>•</span>
-              <span>📅 Due: <b>${task.dueDate}</b></span>
+              <span>📅 Due: <b>${escHtml(task.dueDate || '—')}</b></span>
               <span>•</span>
-              <span>🔗 <b>${task.meetingTitle}</b></span>
+              <span>🔗 <b>${escHtml(task.meetingTitle || 'Manual Task')}</b></span>
               ${reminderText}
             </div>
             <!-- AI Prediction Row -->
@@ -388,20 +283,20 @@ window.renderTasksList = function renderTasksList() {
         </div>
 
         <div style="display:flex; align-items:center; gap:var(--space-3)">
-          <span class="badge ${priorityClass}" style="font-size:10px; font-weight:700">${task.priority}</span>
+          <span class="badge ${priorityClass}" style="font-size:10px; font-weight:700">${escHtml(task.priority)}</span>
 
           <div style="position:relative; display:inline-block">
-            <button class="btn btn-outline btn-sm btn-icon" data-remind-btn="${task.id}" onclick="toggleReminderMenu('${task.id}', event)" style="gap:4px; font-size:11.5px; padding:4px 10px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
+            <button class="btn btn-outline btn-sm btn-icon" data-remind-btn="${escHtml(task.id)}" onclick="toggleReminderMenu(${jsArg(task.id)}, event)" style="gap:4px; font-size:11.5px; padding:4px 10px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
               🔔 Remind
             </button>
-            <div id="reminder-menu-${task.id}" class="reminder-dropdown-menu">
-              <button class="reminder-dropdown-item" onclick="sendReminder('${task.id}', 'email')">📧 Email Notification</button>
-              <button class="reminder-dropdown-item" onclick="sendReminder('${task.id}', 'telegram')">💬 Telegram Message</button>
+            <div id="reminder-menu-${escHtml(task.id)}" class="reminder-dropdown-menu">
+              <button class="reminder-dropdown-item" onclick="sendReminder(${jsArg(task.id)}, 'email')">📧 Email Notification</button>
+              <button class="reminder-dropdown-item" onclick="sendReminder(${jsArg(task.id)}, 'telegram')">💬 Telegram Message</button>
             </div>
           </div>
 
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditModal('${task.id}')" style="padding:4px 8px" title="Edit Task">✏️</button>
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTaskItem('${task.id}')" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditModal(${jsArg(task.id)})" style="padding:4px 8px" title="Edit Task">✏️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTaskItem(${jsArg(task.id)})" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
         </div>
       </div>
     `;
@@ -426,32 +321,38 @@ function populateMeetingFilters() {
   const select = document.getElementById('taskFilterMeeting');
   if (!select) return;
 
-  const tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  const tasks = loadTasks();
   const meetings = [...new Set(tasks.map(t => t.meetingTitle))].filter(Boolean);
 
   select.innerHTML = '<option value="all">All Meeting Origins</option>' +
-    meetings.map(m => `<option value="${m}">${m}</option>`).join('');
+    meetings.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
 }
 
 // Toggle task status
 window.toggleTaskStatus = function (id) {
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let tasks = loadTasks();
+  let changed = null;
   tasks = tasks.map(t => {
     if (t.id === id) {
       t.completed = !t.completed;
+      changed = t;
     }
     return t;
   });
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  saveTasks(tasks);
   renderTasksList();
+  if (liveTasks && changed) {
+    syncLive(window.LCData.update('tasks', id, { completed: changed.completed }), 'Task Not Updated');
+  }
 };
 
 // Delete task
-window.deleteTaskItem = function (id) {
+window.deleteTaskItem = async function (id) {
   if (confirm('Are you sure you want to delete this action task?')) {
-    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (liveTasks && !(await syncLive(deleteLiveTask(id), 'Task Not Deleted'))) return;
+    let tasks = loadTasks();
     tasks = tasks.filter(t => t.id !== id);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    saveTasks(tasks);
     renderTasksList();
     populateMeetingFilters();
     showToast('Task Deleted', 'Action item removed successfully.', 'info');
@@ -484,20 +385,20 @@ document.addEventListener('click', function () {
 
 // Dispatch simulated notifications
 window.sendReminder = function (taskId, channel) {
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let tasks = loadTasks();
   const taskIndex = tasks.findIndex(t => t.id === taskId);
   if (taskIndex === -1) return;
   const task = tasks[taskIndex];
 
   // Visual button spinner loading state
-  const remindBtn = document.querySelector(`[data-remind-btn="${taskId}"]`);
+  const remindBtn = document.querySelector(`[data-remind-btn="${CSS.escape(taskId)}"]`);
   if (remindBtn) {
     remindBtn.disabled = true;
     remindBtn.innerHTML = `⌛ Sending...`;
   }
 
   setTimeout(() => {
-    const assigneeLower = task.assignee.toLowerCase().trim();
+    const assigneeLower = (task.assignee || '').toLowerCase().trim();
     let contactInfo = {
       email: `${assigneeLower.replace(/\s+/g, '.')}@lyceum.edu`,
       telegram: `@${assigneeLower.replace(/\s+/g, '_')}_connect`
@@ -522,19 +423,19 @@ window.sendReminder = function (taskId, channel) {
     };
 
     tasks[taskIndex] = task;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    saveTasks(tasks);
 
     // Success dispatch alerts payload
     if (channel === 'email') {
       showToast(
-        `📧 Email Sent to ${task.assignee}`,
-        `<b>To:</b> ${contactInfo.email}<br><b>Subject:</b> Task Reminder: ${task.title}<br><b>Content:</b> Please complete by ${task.dueDate}.`,
+        `📧 Email Sent to ${escHtml(task.assignee)}`,
+        `<b>To:</b> ${escHtml(contactInfo.email)}<br><b>Subject:</b> Task Reminder: ${escHtml(task.title)}<br><b>Content:</b> Please complete by ${escHtml(task.dueDate)}.`,
         'success'
       );
     } else {
       showToast(
-        `💬 Telegram Sent to ${task.assignee}`,
-        `<b>Recipient:</b> ${contactInfo.telegram}<br><b>Content:</b> 🔔 Reminder: "${task.title}" is due by ${task.dueDate}. Please check status.`,
+        `💬 Telegram Sent to ${escHtml(task.assignee)}`,
+        `<b>Recipient:</b> ${escHtml(contactInfo.telegram)}<br><b>Content:</b> 🔔 Reminder: "${escHtml(task.title)}" is due by ${escHtml(task.dueDate)}. Please check status.`,
         'success'
       );
     }
@@ -545,20 +446,20 @@ window.sendReminder = function (taskId, channel) {
 
 // Edit modal actions
 window.openEditModal = function (taskId) {
-  const tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  const tasks = loadTasks();
   const task = tasks.find(t => t.id === taskId);
   if (!task) return;
 
   document.getElementById('editTaskId').value = task.id;
-  document.getElementById('editTaskTitle').value = task.title;
-  document.getElementById('editTaskAssignee').value = task.assignee;
-  document.getElementById('editTaskDueDate').value = task.dueDate;
-  document.getElementById('editTaskPriority').value = task.priority;
+  document.getElementById('editTaskTitle').value = task.title || '';
+  document.getElementById('editTaskAssignee').value = task.assignee || '';
+  document.getElementById('editTaskDueDate').value = task.dueDate || '';
+  document.getElementById('editTaskPriority').value = task.priority || 'Medium';
 
   openModal('editTaskModal');
 };
 
-window.saveTaskEdit = function () {
+window.saveTaskEdit = async function () {
   const id = document.getElementById('editTaskId').value;
   const title = document.getElementById('editTaskTitle').value.trim();
   const assignee = document.getElementById('editTaskAssignee').value.trim();
@@ -570,7 +471,9 @@ window.saveTaskEdit = function () {
     return;
   }
 
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (liveTasks && !(await syncLive(window.LCData.update('tasks', id, { title, assignee, due_date: dueDate, priority }), 'Task Not Saved'))) return;
+
+  let tasks = loadTasks();
   const idx = tasks.findIndex(t => t.id === id);
   if (idx !== -1) {
     tasks[idx].title = title;
@@ -578,7 +481,7 @@ window.saveTaskEdit = function () {
     tasks[idx].dueDate = dueDate;
     tasks[idx].priority = priority;
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    saveTasks(tasks);
     closeModal('editTaskModal');
     showToast('Task Saved', 'Action details updated successfully.', 'success');
     renderTasksList();
@@ -599,7 +502,7 @@ window.openCreateModal = function () {
   openModal('createTaskModal');
 };
 
-window.createTaskManually = function () {
+window.createTaskManually = async function () {
   const title = document.getElementById('createTaskTitle').value.trim();
   const assignee = document.getElementById('createTaskAssignee').value.trim();
   const dueDate = document.getElementById('createTaskDueDate').value;
@@ -622,12 +525,14 @@ window.createTaskManually = function () {
     dateCreated: new Date().toLocaleDateString('en-US')
   };
 
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  if (liveTasks && !(await syncLive(window.LCData.createTask(toTaskRow(newTask)), 'Task Not Created'))) return;
+
+  let tasks = loadTasks();
   tasks.unshift(newTask);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+  saveTasks(tasks);
 
   closeModal('createTaskModal');
-  showToast('Task Created', `"${title}" has been added to your tracker.`, 'success');
+  showToast('Task Created', `"${escHtml(title)}" has been added to your tracker.`, 'success');
 
   renderTasksList();
   populateMeetingFilters();
@@ -635,7 +540,7 @@ window.createTaskManually = function () {
 
 // Bulk reminders dispatcher for all active tasks
 window.dispatchBulkReminders = function () {
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let tasks = loadTasks();
   const activeTasks = tasks.filter(t => !t.completed);
 
   if (activeTasks.length === 0) {
@@ -657,7 +562,7 @@ window.dispatchBulkReminders = function () {
 
     tasks = tasks.map(task => {
       if (!task.completed) {
-        const assigneeLower = task.assignee.toLowerCase().trim();
+        const assigneeLower = (task.assignee || '').toLowerCase().trim();
         let contactInfo = {
           email: `${assigneeLower.replace(/\s+/g, '.')}@lyceum.edu`,
           telegram: `@${assigneeLower.replace(/\s+/g, '_')}_connect`
@@ -683,7 +588,7 @@ window.dispatchBulkReminders = function () {
       return task;
     });
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    saveTasks(tasks);
 
     if (btn) {
       btn.disabled = false;
@@ -692,7 +597,7 @@ window.dispatchBulkReminders = function () {
 
     showToast(
       `🔔 Bulk Reminders Dispatched!`,
-      `Simulated Email & Telegram reminders successfully sent to: <b>${notifiedUsers.join(', ')}</b> regarding <b>${activeTasks.length}</b> active action items.`,
+      `Simulated Email & Telegram reminders successfully sent to: <b>${escHtml(notifiedUsers.join(', '))}</b> regarding <b>${activeTasks.length}</b> active action items.`,
       'success'
     );
 

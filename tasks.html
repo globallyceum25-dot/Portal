@@ -420,7 +420,7 @@
 <!-- ========= SCRIPTS ========= -->
 <script src="js/main.js"></script>
 <script src="js/data.js"></script>
-<script src="js/tasks.js?v=3"></script>
+<script src="js/tasks.js?v=4"></script>
 
 <!-- ===== LIVE BACKEND INTEGRATION (Phase 3 Task Manager) ===== -->
 <script>
@@ -451,7 +451,8 @@
       };
     });
     // Only adopt the backend list when it actually has tasks — an empty
-    // response must not wipe the seeded / Supabase-merged local tasks.
+    // response must not wipe the local (fallback) tasks. When signed in to
+    // Supabase, tasks.js shows the live table instead of this store.
     if (mapped.length) {
       localStorage.setItem('lc-tasks', JSON.stringify(mapped));
       if (typeof renderTasksList === 'function') renderTasksList();

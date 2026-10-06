@@ -29,7 +29,7 @@ let phase = 0;
 // 9. Meeting Minutes Template AI Generation
 function generateMinutes() {
   const title = document.getElementById('meetingTitle')?.value || 'Weekly Sync Meeting';
-  const attendees = document.getElementById('meetingAttendees')?.value || 'Sudaraka Perera, Lisa Thompson, Raj Patel, James Wilson';
+  const attendees = document.getElementById('meetingAttendees')?.value || '—';
   // Source of truth is now the transcript panel (filled by the ElevenLabs
   // transcription, and hand-editable) rather than the old live buffer.
   const editorEl = document.getElementById('transcriptEditor');
@@ -56,6 +56,10 @@ function generateMinutes() {
     displayLang = 'English & Sinhalese (Bilingual) - Translated to English';
   }
 
+  // Pre-fill one action-item line per attendee for the user to complete.
+  const ownerNames = attendees === '—' ? [] : attendees.split(',').map(n => n.trim()).filter(Boolean);
+  const ownerLines = (ownerNames.length ? ownerNames : ['Name']).map(n => `* 👤 **${n}**: `).join('\n');
+
   const summaryMarkdown = `### 📝 Meeting Minutes: ${title}
 **Date:** ${dateStr} | **Duration:** ${durationStr}
 **Language:** ${displayLang}
@@ -64,14 +68,14 @@ function generateMinutes() {
 ---
 
 #### 📌 Key Discussion Points:
-1. **Portal Launch & Adoption**: Extremely positive reception. Over 150 employees logged in successfully within day one.
-2. **Performance Optimization**: Login load times in Block B optimized down to 1.2 seconds (previously 5 seconds) via network proxy configuration.
-3. **Compliance Deadline**: Critical deadline for IT Asset Policy acknowledgment set for June 15, 2025.
+1. (add the main points discussed)
 
 #### 🎯 Action Items & Owners:
-* 👤 **Lisa Thompson**: Send a global circular email reminder to all staff regarding policy acknowledgments by end of day.
-* 👤 **Raj Patel**: Monitor application hosting server stability and usage bandwidth.
-* 👤 **James Wilson**: Validate direct routing integrity for remote VPN tunnels.
+_One per line as_ 👤 **Name**: task — _then click Create Tasks._
+${ownerLines}
+
+#### 🗒️ Transcript:
+${cleanTranscript.replace(/\n/g, '<br>')}
 `;
 
   const summaryArea = document.getElementById('summaryTextarea');
@@ -326,7 +330,17 @@ function parseActionItems(text) {
   const lines = normalizedText.split('\n');
   const tasks = [];
   
-  const staffNames = ['lisa thompson', 'lisa', 'raj patel', 'raj', 'james wilson', 'james', 'sudaraka perera', 'sudaraka'];
+  // Known names = the meeting's attendees (full names + first names),
+  // longest first so "Lisa Thompson" wins over "Lisa".
+  const staffNames = [];
+  (document.getElementById('meetingAttendees')?.value || '').split(',').forEach(n => {
+    n = n.trim().toLowerCase();
+    if (!n) return;
+    staffNames.push(n);
+    const firstName = n.split(/\s+/)[0];
+    if (firstName !== n) staffNames.push(firstName);
+  });
+  staffNames.sort((x, y) => y.length - x.length);
   
   lines.forEach(line => {
     const trimmed = line.trim();
@@ -372,7 +386,7 @@ function parseActionItems(text) {
     // If it has a valid description, we can map it
     if (isActionItem || (assignee && desc)) {
       if (!assignee) {
-        assignee = 'Lisa Thompson'; // Safe default
+        assignee = 'Unassigned';
       }
       if (!desc) {
         desc = cleanLine;
@@ -395,7 +409,7 @@ function parseActionItems(text) {
   return tasks;
 }
 
-function submitConvertedTasks() {
+async function submitConvertedTasks() {
   if (!window.tempParsedTasks) return;
   
   const createdTasks = [];
@@ -415,7 +429,7 @@ function submitConvertedTasks() {
         dueDate: dueDate || task.dueDate,
         priority: priority || 'Medium',
         completed: false,
-        meetingTitle: document.getElementById('meetingTitle')?.value || 'Weekly Sync Meeting',
+        meetingTitle: document.getElementById('meetingTitle')?.value || 'Meeting',
         dateCreated: new Date().toLocaleDateString('en-US')
       });
     }
@@ -426,10 +440,24 @@ function submitConvertedTasks() {
     return;
   }
 
-  // Load existing tasks and merge
-  let currentTasks = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
-  currentTasks = [...createdTasks, ...currentTasks];
-  localStorage.setItem('lc-tasks', JSON.stringify(currentTasks));
+  // Signed in with Supabase → save to the shared tasks table (the Tasks
+  // page shows only that table when signed in). Otherwise keep them local.
+  if (window.LCData && await window.LCData.live()) {
+    for (const t of createdTasks) {
+      const res = await window.LCData.createTask({
+        id: t.id, title: t.title, assignee: t.assignee || null, due_date: t.dueDate || null,
+        priority: t.priority, completed: false, meeting_title: t.meetingTitle
+      });
+      if (res.error) {
+        showToast('Could not save tasks', res.error.message || 'Please try again.', 'error');
+        return;
+      }
+    }
+  } else {
+    let currentTasks = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
+    currentTasks = [...createdTasks, ...currentTasks];
+    localStorage.setItem('lc-tasks', JSON.stringify(currentTasks));
+  }
 
   closeModal('taskManagerModal');
   showToast('Tasks Created Successfully!', `${createdTasks.length} action items synced to your homepage tasks list.`, 'success');
@@ -437,16 +465,6 @@ function submitConvertedTasks() {
   // Simulated immediate notification dispatch if checked
   const notifyVal = document.getElementById('notifyOnCreation')?.checked;
   if (notifyVal) {
-    const STAFF_DIRECTORIES_LOCAL = {
-      'lisa thompson': { email: 'lisa.thompson@lyceum.edu', telegram: '@lisa_t_lyceum' },
-      'lisa': { email: 'lisa.thompson@lyceum.edu', telegram: '@lisa_t_lyceum' },
-      'raj patel': { email: 'raj.patel@lyceum.edu', telegram: '@raj_patel_it' },
-      'raj': { email: 'raj.patel@lyceum.edu', telegram: '@raj_patel_it' },
-      'james wilson': { email: 'james.wilson@lyceum.edu', telegram: '@james_net_eng' },
-      'james': { email: 'james.wilson@lyceum.edu', telegram: '@james_net_eng' },
-      'sudaraka perera': { email: 'sudaraka.perera@lyceum.edu', telegram: '@sudaraka_p_it' },
-      'sudaraka': { email: 'sudaraka.perera@lyceum.edu', telegram: '@sudaraka_p_it' }
-    };
 
     createdTasks.forEach((task, idx) => {
       setTimeout(() => {
@@ -456,12 +474,6 @@ function submitConvertedTasks() {
           telegram: `@${nameLower.replace(/\s+/g, '_')}_connect` 
         };
 
-        for (const key in STAFF_DIRECTORIES_LOCAL) {
-          if (nameLower.includes(key)) {
-            details = STAFF_DIRECTORIES_LOCAL[key];
-            break;
-          }
-        }
         
         const now = new Date();
         const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + ' ' + now.toLocaleDateString('en-US', { day: '2-digit', month: 'short' });

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <script src="js/auth.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Approve signing in to another LGH app with your Lyceum Connect account.">
+  <meta name="robots" content="noindex">
+  <title>Sign in with LGH — Lyceum Connect</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <meta name="theme-color" content="#4F6EF7">
+
+  <style>
+    /* ============================================================
+       LGH SINGLE SIGN-ON — approval page for Supabase's OAuth 2.1
+       server ("Authorization Path" in Authentication → OAuth Server).
+       Another LGH app sends the user here with ?authorization_id=…;
+       they confirm, and Supabase returns them to that app signed in.
+       ============================================================ */
+    :root { --login-bg: #0c0e14; }
+    html, body { background: var(--login-bg); }
+    .sso-page {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 32px 16px; font-family: var(--font-sans); color: #EAF0FF;
+    }
+    .sso-card {
+      width: 100%; max-width: 420px; padding: 32px 28px 26px;
+      background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08);
+      border-radius: 20px; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8);
+    }
+    .sso-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+    .sso-brand-mark {
+      width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--primary), #7C93FF);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 20px; color: #fff;
+      box-shadow: 0 8px 24px -8px rgba(79,110,247,.7);
+    }
+    .sso-brand-name { font-weight: 800; font-size: 17px; line-height: 1.1; }
+    .sso-brand-sub { font-size: 10px; font-weight: 600; letter-spacing: .6px; color: rgba(255,255,255,.5); margin-top: 2px; }
+    .sso-title { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.2; color: #fff; margin: 0 0 8px; }
+    .sso-sub { font-size: 14px; color: rgba(234,240,255,.6); margin: 0 0 20px; line-height: 1.5; }
+    .sso-app { color: #fff; font-weight: 700; }
+    .sso-account {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 18px;
+      border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      font-size: 13px; color: rgba(234,240,255,.8); overflow-wrap: anywhere;
+    }
+    .sso-account .dot { width: 8px; height: 8px; border-radius: 50%; background: #34D399; flex-shrink: 0; }
+    .sso-scopes { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 8px; }
+    .sso-scopes li { display: flex; gap: 10px; font-size: 13.5px; color: rgba(234,240,255,.75); }
+    .sso-scopes li::before { content: '✓'; color: #34D399; font-weight: 800; }
+    .sso-actions { display: grid; gap: 10px; }
+    .sso-actions .btn { width: 100%; height: 46px; justify-content: center; font-weight: 700; }
+    .sso-foot { margin-top: 16px; text-align: center; font-size: 12.5px; color: rgba(234,240,255,.45); }
+    .sso-foot a { color: var(--primary-light); font-weight: 600; text-decoration: none; }
+    .sso-error { color: #FCA5A5; }
+    .sso-spinner {
+      width: 22px; height: 22px; border-radius: 50%; margin: 6px 0 14px;
+      border: 3px solid rgba(255,255,255,.12); border-top-color: var(--primary-light);
+      animation: sso-spin .8s linear infinite;
+    }
+    @keyframes sso-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .sso-spinner { animation: none; } }
+  </style>
+</head>
+<body>
+
+<main class="sso-page">
+  <section class="sso-card" aria-live="polite">
+    <div class="sso-brand">
+      <div class="sso-brand-mark">L</div>
+      <div>
+        <div class="sso-brand-name">Lyceum Connect</div>
+        <div class="sso-brand-sub">LGH SINGLE SIGN-ON</div>
+      </div>
+    </div>
+    <div id="ssoBody">
+      <div class="sso-spinner" role="status" aria-label="Loading"></div>
+      <p class="sso-sub">Checking the sign-in request…</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var body = document.getElementById('ssoBody');
+  var authId = new URLSearchParams(window.location.search).get('authorization_id') || '';
+  var SCOPE_LABELS = {
+    openid: 'Confirm who you are',
+    email: 'See your email address',
+    profile: 'See your name and profile picture',
+    phone: 'See your phone number'
+  };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function showError(title, message) {
+    body.innerHTML =
+      '<h1 class="sso-title">' + esc(title) + '</h1>' +
+      '<p class="sso-sub sso-error">' + esc(message) + '</p>' +
+      '<div class="sso-foot"><a href="index.html">Go to Lyceum Connect</a></div>';
+  }
+  function loginUrl() {
+    return 'login.html?next=' + encodeURIComponent('oauth-consent.html?authorization_id=' + authId);
+  }
+
+  async function start() {
+    if (!/^[\w-]+$/.test(authId)) {
+      showError('No sign-in request', 'Open this page from the app you are signing in to.');
+      return;
+    }
+    var sb = await window.LCSupabaseReady;
+    if (!sb || !sb.auth.oauth) {
+      showError('Sign-in unavailable', 'The sign-in service could not be reached. Check your connection and try again.');
+      return;
+    }
+    var session = (await sb.auth.getSession()).data.session;
+    if (!session) { window.location.replace(loginUrl()); return; }
+
+    var res = await sb.auth.oauth.getAuthorizationDetails(authId);
+    if (res.error) {
+      showError('This sign-in link has expired', 'Go back to the app and start signing in again. (' + res.error.message + ')');
+      return;
+    }
+    // Approved before → Supabase hands back the app's redirect straight away.
+    if (!('authorization_id' in res.data)) { window.location.replace(res.data.redirect_url); return; }
+
+    var d = res.data;
+    var appName = (d.client && d.client.name) || 'An LGH app';
+    var scopes = (d.scope || '').split(/\s+/).filter(function (s) { return SCOPE_LABELS[s]; });
+    body.innerHTML =
+      '<h1 class="sso-title">Sign in to <span class="sso-app">' + esc(appName) + '</span></h1>' +
+      '<p class="sso-sub">' + esc(appName) + ' wants to use your Lyceum Connect account to sign you in.</p>' +
+      '<div class="sso-account"><span class="dot"></span><span>' + esc((d.user && d.user.email) || session.user.email) + '</span></div>' +
+      (scopes.length ? '<ul class="sso-scopes">' + scopes.map(function (s) { return '<li>' + esc(SCOPE_LABELS[s]) + '</li>'; }).join('') + '</ul>' : '') +
+      '<div class="sso-actions">' +
+        '<button type="button" class="btn btn-primary" id="ssoAllow">Continue to ' + esc(appName) + '</button>' +
+        '<button type="button" class="btn btn-secondary" id="ssoDeny">Cancel</button>' +
+      '</div>' +
+      '<div class="sso-foot">Not you? <a href="#" id="ssoSwitch">Use a different account</a></div>';
+
+    function busy(on) {
+      document.getElementById('ssoAllow').disabled = on;
+      document.getElementById('ssoDeny').disabled = on;
+    }
+    document.getElementById('ssoAllow').addEventListener('click', async function () {
+      busy(true);
+      var r = await sb.auth.oauth.approveAuthorization(authId);   // redirects on success
+      if (r.error) { busy(false); showError('Could not complete sign-in', r.error.message); }
+    });
+    document.getElementById('ssoDeny').addEventListener('click', async function () {
+      busy(true);
+      var r = await sb.auth.oauth.denyAuthorization(authId);      // redirects back with access_denied
+      if (r.error) { busy(false); showError('Could not cancel sign-in', r.error.message); }
+    });
+    document.getElementById('ssoSwitch').addEventListener('click', async function (e) {
+      e.preventDefault();
+      try { await sb.auth.signOut({ scope: 'local' }); } catch (x) { /* ignore */ }
+      localStorage.removeItem('lc-auth-session');
+      window.location.replace(loginUrl());
+    });
+  }
+
+  start().catch(function (e) { showError('Something went wrong', (e && e.message) || 'Please try again.'); });
+})();
+</script>
+</body>
+</html>

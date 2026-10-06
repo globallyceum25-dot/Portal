@@ -11,16 +11,26 @@
 window.LC_SUPABASE_URL = 'https://kxxwtebxkrvdlqyljkzu.supabase.co';
 window.LC_SUPABASE_KEY = 'sb_publishable_lgrEgSrErqPgUn70a5eC2A__uUa5EPx';
 
-/* ---- Auth gate: redirect unauthenticated users to the login page ---- */
+/* Where to go after signing in: the login page's ?next= when it is a
+   same-site portal page (relative "*.html" path, optional query), else
+   the dashboard. Rejects absolute / protocol-relative URLs. */
+window.lcNextPage = function () {
+  var next = new URLSearchParams(window.location.search).get('next') || '';
+  return /^[\w-]+\.html(\?[\w%=&.:+-]*)?$/.test(next) ? next : 'index.html';
+};
+
+/* ---- Auth gate: redirect unauthenticated users to the login page,
+   remembering the page they asked for ---- */
 (function () {
   const sessionActive = localStorage.getItem('lc-auth-session') === 'true';
   // Match both "/login.html" and Cloudflare Pages' clean URL "/login"
   const isLoginPage = /\/login(\.html)?$/.test(window.location.pathname);
 
   if (!sessionActive && !isLoginPage) {
-    window.location.href = 'login.html';
+    const here = window.location.pathname.split('/').pop() || 'index.html';
+    window.location.href = 'login.html?next=' + encodeURIComponent(here + window.location.search);
   } else if (sessionActive && isLoginPage) {
-    window.location.href = 'index.html';
+    window.location.href = window.lcNextPage();
   }
 })();
 
@@ -29,8 +39,8 @@ window.LC_SUPABASE_KEY = 'sb_publishable_lgrEgSrErqPgUn70a5eC2A__uUa5EPx';
      window.sb              — the Supabase client (data + auth)
      window.LCAuth          — small auth helper used by the login page
      window.LCSupabaseReady — Promise<client|null>, resolves when ready
-   A null resolution means the CDN was unreachable; the app then falls
-   back to the Go backend / offline demo login, so nothing breaks. */
+   A null resolution means the CDN was unreachable; sign-in is then
+   unavailable until it can be reached. */
 window.LCSupabaseReady = (function () {
   return new Promise(function (resolve) {
     function init() {
@@ -67,6 +77,37 @@ window.LCSupabaseReady = (function () {
       resolve(null);
     };
     document.head.appendChild(s);
+  });
+})();
+
+/* ---- Session check: the localStorage gate alone isn't proof of sign-in.
+   Require a real Supabase session, or an unexpired backend (SSO) token;
+   otherwise sign out. This also clears gates left by the removed offline
+   demo login. Skipped when the auth service is unreachable. ---- */
+(function () {
+  if (/\/login(\.html)?$/.test(window.location.pathname)) return;
+  if (localStorage.getItem('lc-auth-session') !== 'true') return;
+
+  function backendTokenValid() {
+    var t = localStorage.getItem('lc-token');
+    if (!t) return false;
+    try {
+      var p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return !p.exp || p.exp * 1000 > Date.now();
+    } catch (e) { return false; }
+  }
+
+  window.LCSupabaseReady.then(async function (sb) {
+    if (!sb) return;
+    try {
+      var r = await sb.auth.getSession();
+      if (r && r.data && r.data.session) return;
+    } catch (e) { return; }
+    if (backendTokenValid()) return;
+    localStorage.removeItem('lc-auth-session');
+    localStorage.removeItem('lc-token');
+    const here = window.location.pathname.split('/').pop() || 'index.html';
+    window.location.href = 'login.html?next=' + encodeURIComponent(here + window.location.search);
   });
 })();
 

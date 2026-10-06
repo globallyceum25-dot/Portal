@@ -440,9 +440,45 @@ function applyStoredProfile() {
   if (welcome) welcome.textContent = first;
 }
 
+// With a Supabase session, show the signed-in account (public.profiles)
+// in place of the pages' static placeholder user, and publish it as
+// window.LCIdentity + an 'lc-identity' event for page scripts.
+const ROLE_LABELS = { employee: 'Employee', company_admin: 'Company Admin', group_super_admin: 'Group Super Admin' };
+async function applyAccountIdentity() {
+  const sb = window.LCSupabaseReady ? await window.LCSupabaseReady : null;
+  if (!sb) return;
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch (e) { return; }
+  if (!session) return;
+
+  const user = session.user;
+  let p = null;
+  try {
+    p = (await sb.from('profiles').select('full_name, role, department, photo_url').eq('id', user.id).maybeSingle()).data;
+  } catch (e) { /* profile unreadable — fall back to auth metadata */ }
+
+  const name = ((p && p.full_name) || (user.user_metadata && user.user_metadata.full_name) || user.email || '').trim();
+  const parts = name.split(/\s+/);
+  const first = parts[0] || name;
+  const initials = ((parts[0] || '').charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
+  const roleKey = (p && p.role) || 'employee';
+  const role = ROLE_LABELS[roleKey] || roleKey.replace(/_/g, ' ');
+  const dept = (p && p.department) || '';
+
+  document.querySelectorAll('.sidebar-user-name, .topbar-user-name').forEach(el => { el.textContent = name; });
+  document.querySelectorAll('.sidebar-avatar, .topbar-avatar').forEach(el => { el.textContent = initials; });
+  document.querySelectorAll('.sidebar-user-role').forEach(el => { el.textContent = role; });
+  document.querySelectorAll('.topbar-user-dept').forEach(el => { el.textContent = dept || role; });
+  ['welcomeUserName', 'firstName'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = first; });
+
+  window.LCIdentity = { name, first, initials, role, roleKey, dept, email: user.email, photo: (p && p.photo_url) || '' };
+  document.dispatchEvent(new CustomEvent('lc-identity', { detail: window.LCIdentity }));
+}
+
 // ---- Init ----
 document.addEventListener('DOMContentLoaded', function() {
   applyStoredProfile();
+  applyAccountIdentity();
   initSearch();
   initTabs();
   initDropdowns();
@@ -465,190 +501,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Render tasks widget if on index.html
   if (currentPage === 'index.html' || currentPage === '') {
-    seedSampleTasks();
     renderDashboardTasks();
   }
 });
 
-// Seed data definition
-const SAMPLE_MEETING_TASKS = [
-  // Meeting 1: Q3 Budget Review — June 3, 2026
-  {
-    id: 'TSK-SEED-001',
-    title: 'Prepare revised Q3 budget projection with updated enrollment figures',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-12',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-002',
-    title: 'Submit capital expenditure approval form for new campus servers',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-10',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-003',
-    title: 'Consolidate department spend reports and share with finance team',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-004',
-    title: 'Schedule follow-up meeting with procurement for vendor renegotiation',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-09',
-    priority: 'Low',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-
-  // Meeting 2: IT Infrastructure Planning — June 5, 2026
-  {
-    id: 'TSK-SEED-005',
-    title: 'Audit current network bandwidth across all campus locations',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-15',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-006',
-    title: 'Draft RFP for cloud migration of legacy student records system',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-18',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-007',
-    title: 'Evaluate Azure vs AWS pricing for disaster recovery hosting',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-008',
-    title: 'Complete endpoint security rollout for teacher laptops — Phase 2',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-13',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-
-  // Meeting 3: HR Policy Update — June 7, 2026
-  {
-    id: 'TSK-SEED-009',
-    title: 'Circulate updated work-from-home policy draft to all department heads',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-11',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-010',
-    title: 'Compile employee feedback survey results from May wellbeing check-in',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-16',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-011',
-    title: 'Update onboarding handbook with new mandatory compliance training modules',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-22',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-012',
-    title: 'Confirm new leave approval workflow integration with Lyceum Connect portal',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-19',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-013',
-    title: 'Integrate Bitrock payment gateway APIs into the student portal registrations link',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-25',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-014',
-    title: 'Organize launch event schedule for Zeus Gymnasium corporate wellness challenge',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-18',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-015',
-    title: 'Review and draft lease agreement for the new NCG Warehouse logistics hub',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-016',
-    title: 'Coordinate Nextgen Publications syllabus distribution logistics review',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: true,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  }
-];
-
-function seedSampleTasks() {
-  let existing = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
-  const existingIds = existing.map(t => t.id);
-  const missingSamples = SAMPLE_MEETING_TASKS.filter(t => !existingIds.includes(t.id));
-
-  if (missingSamples.length > 0) {
-    existing = [...existing, ...missingSamples];
-    localStorage.setItem('lc-tasks', JSON.stringify(existing));
-  }
-}
+// ---- Retired sample tasks cleanup ----
+// Earlier builds seeded demo tasks (ids 'TSK-SEED-…') into the 'lc-tasks'
+// store. Strip them as soon as this script loads on any page (before
+// tasks.js reads the store). Runs every load but is a no-op once clean,
+// so a stale cached script that re-seeds is cleaned up on the next load.
+(function purgeSampleTasks() {
+  try {
+    const tasks = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
+    if (!Array.isArray(tasks)) return;
+    const real = tasks.filter(t => !(t && typeof t.id === 'string' && t.id.indexOf('TSK-SEED-') === 0));
+    if (real.length !== tasks.length) localStorage.setItem('lc-tasks', JSON.stringify(real));
+  } catch (e) { /* unreadable store — leave it alone */ }
+})();
 
 // ============================================================
 // 13. Portal Homepage Action Tasks Tracker Controller
