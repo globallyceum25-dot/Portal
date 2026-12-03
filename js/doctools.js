@@ -205,10 +205,15 @@
           pdf.text('(empty document)', margin, y);
         } else {
           paragraphs.forEach(function (para, pi) {
-            var lines = pdf.splitTextToSize(para, maxW);
+            // jsPDF's built-in font only covers Western (WinAnsi) characters:
+            // Sinhala, Tamil and other scripts come out as junk. Those
+            // paragraphs are drawn by the browser instead (correct letter
+            // shaping) and placed as images; plain text stays selectable.
+            var lines = needsBrowserText(para) ? browserTextLines(para, maxW, fontSize) : pdf.splitTextToSize(para, maxW);
             lines.forEach(function (line) {
               if (y + lineH > pageH - margin) { pdf.addPage(); y = margin; }
-              pdf.text(line, margin, y);
+              if (typeof line === 'string') pdf.text(line, margin, y);
+              else pdf.addImage(line.img, 'PNG', margin, y - line.ascent, line.w, line.h, undefined, 'FAST');
               y += lineH;
             });
             y += lineH * 0.6;
@@ -217,7 +222,7 @@
         }
         onP(1);
         return { blob: pdf.output('blob'), filename: (files[0].name.replace(/\.docx$/i, '') || 'document') + '.pdf', kind: 'PDF',
-          note: 'Text-focused conversion — complex formatting, tables and images are not preserved.' };
+          note: 'Text-focused conversion — complex formatting, tables and images are not preserved. Sinhala, Tamil and other non-Latin lines are embedded as images.' };
       }
     },
     pdf2word: {
@@ -244,6 +249,38 @@
       }
     }
   };
+
+  // Characters jsPDF's standard Helvetica can draw (Latin-1 plus common
+  // Windows-1252 punctuation). Anything else needs the browser's fonts.
+  function needsBrowserText(s) { return /[^\u0000-\u00FF\u2013\u2014\u2018\u2019\u201A\u201C\u201D\u201E\u2020\u2021\u2022\u2026\u2030\u2039\u203A\u20AC\u2122\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC]/.test(s); }
+
+  var BROWSER_FONT = "'Noto Sans Sinhala','Noto Sans Tamil','Nirmala UI','Iskoola Pota','Latha','Sinhala Sangam MN','Tamil Sangam MN','Noto Sans',Helvetica,Arial,sans-serif";
+
+  // Wrap a paragraph to maxW points and render each line to a PNG with the
+  // browser's text engine. Returns [{img, w, h, ascent}] in points.
+  function browserTextLines(para, maxW, fontSize) {
+    var scale = 3; // 3 px per point (~216 dpi): sharp on screen and in print
+    var c = document.createElement('canvas'), x = c.getContext('2d');
+    var font = fontSize + 'px ' + BROWSER_FONT;
+    x.font = font;
+    var words = para.split(/\s+/), lines = [], cur = '';
+    words.forEach(function (w) {
+      var next = cur ? cur + ' ' + w : w;
+      if (cur && x.measureText(next).width > maxW) { lines.push(cur); cur = w; } else cur = next;
+    });
+    if (cur) lines.push(cur);
+    var ascent = fontSize * 1.05, h = fontSize * 1.45;
+    return lines.map(function (line) {
+      x.setTransform(1, 0, 0, 1, 0, 0); x.font = font; // resizing the canvas resets both
+      var w = Math.min(maxW, Math.ceil(x.measureText(line).width) + 2);
+      c.width = Math.ceil(w * scale); c.height = Math.ceil(h * scale);
+      x.setTransform(scale, 0, 0, scale, 0, 0);
+      x.clearRect(0, 0, w, h);
+      x.font = font; x.fillStyle = '#000'; x.textBaseline = 'alphabetic';
+      x.fillText(line, 0, ascent);
+      return { img: c.toDataURL('image/png'), w: w, h: h, ascent: ascent };
+    });
+  }
 
   async function embedViaCanvas(out, file) {
     var url = URL.createObjectURL(file);
