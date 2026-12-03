@@ -74,7 +74,10 @@ jobs:
           fi
       - uses: actions/setup-go@v5
         with:
-          go-version-file: backend/go.mod
+          # Latest 1.26 patch release (security fixes). go.mod only states the
+          # minimum language version, so it mustn't pick the toolchain.
+          go-version: '1.26.x'
+          check-latest: true
           cache-dependency-path: backend/go.sum
       - name: Backend schema (lyceum_api)
         working-directory: backend
@@ -115,7 +118,7 @@ jobs:
         run: |
           want="$(grep -m1 -o "lc-pwa-v[0-9]*" sw.js)"
           for i in $(seq 1 18); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/login.html")"
+            code="$(curl -sL -o /dev/null -w '%{http_code}' "$SITE_URL/login.html")"  # follows the /login.html → /login redirect
             got="$(curl -fsS -H 'Cache-Control: no-cache' "$SITE_URL/sw.js?ci=${{ github.run_id }}-$i" | grep -m1 -o "lc-pwa-v[0-9]*" || true)"
             echo "login.html → $code, sw.js → ${got:-?} (want $want)"
             [ "$code" = 200 ] && [ "$got" = "$want" ] && exit 0
