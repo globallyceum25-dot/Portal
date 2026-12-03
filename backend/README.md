@@ -27,14 +27,15 @@ Postgres, then `make migrate DATABASE_URL=...` to apply the schema.
 # health (public)
 curl localhost:8090/healthz
 
-# dev login → JWT (only when DEV_AUTH=true)
+# dev login → JWT (only when DEV_AUTH=true). Start the server with
+# BOOTSTRAP_SUPER_ADMINS=you@example.com so this first account is Super Admin.
 TOKEN=$(curl -s -X POST localhost:8090/api/auth/dev-login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"you@lyceum.edu","role":"group_super_admin"}' | jq -r .token)
+  -d '{"email":"you@example.com"}' | jq -r .token)
 
-curl localhost:8090/api/me           -H "Authorization: Bearer $TOKEN"
-curl localhost:8090/api/admin/ping   -H "Authorization: Bearer $TOKEN"
-curl localhost:8090/api/admin/audit  -H "Authorization: Bearer $TOKEN"
+curl localhost:8090/api/me                          -H "Authorization: Bearer $TOKEN"
+curl 'localhost:8090/api/admin/users?status=pending' -H "Authorization: Bearer $TOKEN"
+curl localhost:8090/api/admin/audit                 -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Layout
@@ -44,8 +45,11 @@ cmd/server            entrypoint; picks Postgres or in-memory store
 internal/
   config              env-driven config (secrets stay server-side)
   server              API Gateway wiring: middleware chain + routes
-  middleware          Auth (JWT) + RBAC role guards
-  auth                JWT issue/parse; dev-login + Entra SSO handlers
+  middleware          Auth (loads the account + permissions per request),
+                      RequireActive, Require(module, action)
+  auth                JWT issue/parse; Supabase, Entra SSO and dev-login handlers
+  rbac                permission catalog, scopes, built-in roles, checks
+  access              account approval, roles, safeguards (see docs/RBAC.md)
   store               Store interface + memory and postgres impls
   audit               single write-path for the audit trail (spec §3.9)
   pii                 regex PII masker (PDPA pre-storage layer, spec §13.1)
@@ -53,10 +57,14 @@ internal/
 db/migrations         SQL schema (multi-tenant, audit_log)
 ```
 
-## RBAC roles (spec §9)
-`employee` · `dept_staff` · `lgh_it_reviewer` · `zte_technician` ·
-`hod_manager` · `company_admin` · `group_super_admin`
-(Group Super Admin bypasses role checks and sees all tenants.)
+## Access control (RBAC)
+Every account starts **pending** and has no access until an administrator
+approves it and assigns a company, department and roles. Roles are sets of
+permissions (`module.action @ scope`, scope = own | department | company |
+group) that administrators define and edit; the seven spec roles
+(`employee` · `dept_staff` · `lgh_it_reviewer` · `zte_technician` ·
+`hod_manager` · `company_admin` · `group_super_admin`) ship as built-in roles.
+Full design, standards mapping and API: [docs/RBAC.md](docs/RBAC.md).
 
 ## Phase 1 — Service Request lifecycle (done)
 The core workflow is live end-to-end (spec §3): submission → Job Card → routing →
@@ -88,8 +96,8 @@ GET  /queues/:queue               staff queue view (lgh_it_review | zte | depart
 ## Microsoft Entra ID SSO (done)
 Real OIDC authorization-code flow with PKCE lives in `auth/oidc.go`:
 `GET /api/auth/login` → Microsoft → `GET /api/auth/callback` → issues our JWT →
-redirects to `FRONTEND_URL#token=…`. Roles map from the Entra **app roles**
-claim (falling back to `employee`). Set `ENTRA_TENANT_ID / ENTRA_CLIENT_ID /
+redirects to `FRONTEND_URL#token=…`. Entra only proves identity: new accounts
+are pending until approved, and Entra app-role claims are ignored. Set `ENTRA_TENANT_ID / ENTRA_CLIENT_ID /
 ENTRA_CLIENT_SECRET` to enable it; unset, the endpoints return 501 and
 `dev-login` is used instead. The frontend's "Sign in with Microsoft" button and
 `#token` handler complete the round-trip.

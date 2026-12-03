@@ -16,4 +16,4 @@ test:
 # Apply the schema. Requires psql and DATABASE_URL, e.g.:
 #   make migrate DATABASE_URL=postgres://lyceum:lyceum@localhost:5432/lyceum_connect?sslmode=disable
 migrate:
-	psql "$(DATABASE_URL)" -f db/migrations/0001_init.sql
+	for f in db/migrations/*.sql; do echo "→ $$f"; psql -v ON_ERROR_STOP=1 "$(DATABASE_URL)" -f "$$f" || exit 1; done

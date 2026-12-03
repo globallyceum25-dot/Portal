@@ -9,23 +9,26 @@ import (
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
 
+	"lyceumconnect/backend/internal/access"
 	"lyceumconnect/backend/internal/analytics"
 	"lyceumconnect/backend/internal/auth"
 	"lyceumconnect/backend/internal/bot"
-	"lyceumconnect/backend/internal/directory"
 	"lyceumconnect/backend/internal/config"
+	"lyceumconnect/backend/internal/directory"
 	"lyceumconnect/backend/internal/httpx"
 	"lyceumconnect/backend/internal/knowledge"
 	"lyceumconnect/backend/internal/lifecycle"
 	"lyceumconnect/backend/internal/meetingai"
 	"lyceumconnect/backend/internal/middleware"
-	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/notify"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/slack"
 	"lyceumconnect/backend/internal/store"
 )
 
-func New(cfg config.Config, s store.Store) *echo.Echo {
+// New builds the API. acc must already have its built-in roles ensured
+// (access.Service.EnsureSystemRoles).
+func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -38,7 +41,7 @@ func New(cfg config.Config, s store.Store) *echo.Echo {
 		// plus a live-server dev port).
 		AllowOrigins: splitOrigins(cfg.AllowedOrigin),
 		AllowHeaders: []string{echo.HeaderAuthorization, echo.HeaderContentType},
-		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 	}
 	// In dev mode the static frontend is served by live-server, which floats to a
 	// random localhost port when its default is busy. Rather than pin the port,
@@ -53,21 +56,32 @@ func New(cfg config.Config, s store.Store) *echo.Echo {
 	// Rate limiting per client IP (spec §13.3). In-memory store for Phase 0.
 	e.Use(echomw.RateLimiter(echomw.NewRateLimiterMemoryStore(20)))
 
-	authH := auth.NewHandler(cfg, s)
+	authH := auth.NewHandler(cfg, s, acc)
 
 	// --- Public routes ---
-	e.GET("/healthz", health(s))
+	e.GET("/healthz", health(s, cfg.DevAuth))
 
 	api := e.Group("/api")
 	api.GET("/auth/login", authH.Login)
 	api.GET("/auth/callback", authH.Callback)
+	api.POST("/auth/supabase", authH.SupabaseLogin)
 	if cfg.DevAuth {
 		api.POST("/auth/dev-login", authH.DevLogin)
 	}
 
-	// --- Protected routes (require a valid token) ---
-	secure := api.Group("", middleware.Auth(cfg.JWTSecret))
-	secure.GET("/me", me)
+	// --- Signed in (any account status) ---
+	// A pending account can see its own status and say which company it wants
+	// to join; nothing else.
+	signedIn := api.Group("", middleware.Auth(cfg.JWTSecret, acc.Principal))
+	accAPI := &accessAPI{acc: acc, store: s}
+	signedIn.GET("/me", accAPI.me)
+	signedIn.POST("/me/access-request", accAPI.requestAccess)
+	signedIn.GET("/companies", accAPI.listCompanies)
+
+	// --- Approved, active accounts only. Every route names its permission;
+	// handlers then apply its scope to the specific records (deny by default).
+	secure := signedIn.Group("", middleware.RequireActive())
+	need := middleware.Require
 
 	// Slack Integration Hub (spec §6): owns Slack delivery via the notifier's
 	// extra channel, and exposes the inbound interactions endpoint.
@@ -77,83 +91,94 @@ func New(cfg config.Config, s store.Store) *echo.Echo {
 	// Service Request lifecycle (spec §3).
 	lc := lifecycle.New(s, notifier)
 	reqs := &requestsAPI{store: s, lc: lc}
-	secure.GET("/services", reqs.listServices)
-	secure.POST("/requests", reqs.submit)
-	secure.GET("/requests", reqs.myRequests)
-	secure.GET("/requests/:ref", reqs.getRequest)
-	secure.POST("/requests/:ref/approve", reqs.approve)
-	secure.POST("/requests/:ref/acknowledge", reqs.acknowledge)
-	secure.POST("/requests/:ref/start", reqs.start)
-	secure.POST("/requests/:ref/forward", reqs.forward)
-	secure.POST("/requests/:ref/reject", reqs.reject)
-	secure.POST("/requests/:ref/complete", reqs.complete)
-	secure.POST("/requests/:ref/csat", reqs.csat)
-	secure.GET("/queues/:queue", reqs.queue)
+	secure.GET("/services", reqs.listServices, need(rbac.ModCatalog, rbac.ActionView))
+	secure.POST("/requests", reqs.submit, need(rbac.ModRequests, rbac.ActionCreate))
+	secure.GET("/requests", reqs.myRequests, need(rbac.ModRequests, rbac.ActionView))
+	secure.GET("/requests/:ref", reqs.getRequest, need(rbac.ModRequests, rbac.ActionView))
+	secure.POST("/requests/:ref/approve", reqs.approve, need(rbac.ModRequests, rbac.ActionApprove))
+	secure.POST("/requests/:ref/acknowledge", reqs.acknowledge, need(rbac.ModRequests, rbac.ActionFulfil))
+	secure.POST("/requests/:ref/start", reqs.start, need(rbac.ModRequests, rbac.ActionFulfil))
+	secure.POST("/requests/:ref/forward", reqs.forward, need(rbac.ModRequests, rbac.ActionReview))
+	secure.POST("/requests/:ref/reject", reqs.reject, need(rbac.ModRequests, rbac.ActionReview))
+	secure.POST("/requests/:ref/complete", reqs.complete, need(rbac.ModRequests, rbac.ActionFulfil))
+	secure.POST("/requests/:ref/csat", reqs.csat, need(rbac.ModRequests, rbac.ActionView))
+	secure.GET("/queues/:queue", reqs.queue, need(rbac.ModRequests, rbac.ActionView))
 
 	// Knowledge Center + Announcements (spec §4, §7).
 	content := &contentAPI{store: s, syncer: knowledge.NewSyncer(knowledge.EmptySource{}, s), notifier: notifier}
-	secure.GET("/documents", content.listDocuments)
-	secure.POST("/documents/:id/read", content.confirmRead)
-	secure.GET("/announcements", content.listAnnouncements)
-	secure.POST("/announcements", content.publish)
-	secure.POST("/announcements/:id/read", content.markAnnouncementRead)
+	secure.GET("/documents", content.listDocuments, need(rbac.ModKnowledge, rbac.ActionView))
+	secure.POST("/documents/:id/read", content.confirmRead, need(rbac.ModKnowledge, rbac.ActionView))
+	secure.GET("/announcements", content.listAnnouncements, need(rbac.ModAnnounce, rbac.ActionView))
+	secure.POST("/announcements", content.publish, need(rbac.ModAnnounce, rbac.ActionCreate))
+	secure.POST("/announcements/:id/read", content.markAnnouncementRead, need(rbac.ModAnnounce, rbac.ActionView))
 
 	// Meeting transcription → Tasks pipeline + Task Manager (spec §5).
 	meetings := &meetingsAPI{store: s, pipeline: meetingai.NewPipeline(s, meetingai.Pick(cfg))}
-	secure.POST("/meetings", meetings.ingest)
-	secure.GET("/meetings", meetings.listMeetings)
-	secure.GET("/meetings/:id", meetings.getMeeting)
-	secure.GET("/tasks", meetings.listTasks)
-	secure.POST("/tasks", meetings.createTask)
-	secure.PATCH("/tasks/:id", meetings.updateTask)
+	secure.POST("/meetings", meetings.ingest, need(rbac.ModMeetings, rbac.ActionCreate))
+	secure.GET("/meetings", meetings.listMeetings, need(rbac.ModMeetings, rbac.ActionView))
+	secure.GET("/meetings/:id", meetings.getMeeting, need(rbac.ModMeetings, rbac.ActionView))
+	secure.GET("/tasks", meetings.listTasks, need(rbac.ModTasks, rbac.ActionView))
+	secure.POST("/tasks", meetings.createTask, need(rbac.ModTasks, rbac.ActionCreate))
+	secure.PATCH("/tasks/:id", meetings.updateTask, need(rbac.ModTasks, rbac.ActionUpdate))
 
-	// Employee Directory (spec §"Employee Directory"). Read-only roster, visible
-	// to every authenticated user; search/filter/paginate happen server-side.
+	// Employee Directory (spec §"Employee Directory"). Read-only roster.
 	// Empty until an HRIS/Entra roster sync is configured (no sample roster).
 	dirH := &directoryAPI{dir: directory.New(nil)}
-	secure.GET("/directory", dirH.list)
-	secure.GET("/directory/:id", dirH.get)
+	secure.GET("/directory", dirH.list, need(rbac.ModDirectory, rbac.ActionView))
+	secure.GET("/directory/:id", dirH.get, need(rbac.ModDirectory, rbac.ActionView))
 
-	// Portal Bot — grounded, tool-calling conversational assistant (spec §13.5).
-	// Available to every authenticated user; RBAC scoping happens inside the
-	// assistant's tools (an Employee only ever reaches their own data).
+	// Portal Bot — grounded, tool-calling assistant (spec §13.5). Its tools
+	// only ever read what the caller's permissions allow.
 	botH := &botAPI{store: s, assistant: bot.New(s, bot.Pick(cfg))}
-	secure.POST("/bot/ask", botH.ask)
+	secure.POST("/bot/ask", botH.ask, need(rbac.ModAssistant, rbac.ActionView))
 
-	// Slack Integration Hub (spec §6). Inbound interactions are public (Slack
-	// posts server-to-server) but signature-verified when a secret is set.
-	slackH := &slackAPI{cfg: cfg.Slack, hub: hub, lc: lc}
+	// Slack Integration Hub (spec §6). Inbound interactions are server-to-server
+	// from Slack: signature-verified, and performed as the Slack user's own
+	// portal account (see slack.go).
+	slackH := &slackAPI{cfg: cfg.Slack, devAuth: cfg.DevAuth, hub: hub, lc: lc, acc: acc}
 	e.POST("/api/slack/interactions", slackH.interactions)
 
-	// Dashboards & Reporting module (spec §13.6). Restricted to HODs, admins and
-	// the Group Super Admin; each caller's scope is derived from their role.
+	// Dashboards & Reporting (spec §13.6). Scope comes from the permission.
 	reportsH := &reportsAPI{store: s, builder: analytics.NewBuilder(s), narrator: analytics.Pick(cfg)}
-	reports := secure.Group("/reports", middleware.RequireRole(models.RoleHODManager, models.RoleCompanyAdmin, models.RoleGroupSuperAdmin))
-	reports.GET("/overview", reportsH.overview)
-	reports.GET("/insights", reportsH.insights)
-	reports.POST("/ask", reportsH.ask)
+	secure.GET("/reports/overview", reportsH.overview, need(rbac.ModReports, rbac.ActionView))
+	secure.GET("/reports/insights", reportsH.insights, need(rbac.ModReports, rbac.ActionView))
+	secure.POST("/reports/ask", reportsH.ask, need(rbac.ModReports, rbac.ActionView))
 
-	// Admin-only: proves RBAC and exposes the audit trail.
-	admin := secure.Group("/admin", middleware.RequireRole(models.RoleCompanyAdmin, models.RoleGroupSuperAdmin))
-	admin.POST("/kb/sync", content.syncNow)
-	admin.GET("/slack/hub", slackH.hubStatus)
+	// --- Administration ---
+	admin := secure.Group("/admin")
+	// Accounts: approval queue, roles, suspension, access review.
+	admin.GET("/users", accAPI.listUsers, need(rbac.ModUsers, rbac.ActionView))
+	admin.POST("/users", accAPI.invite, need(rbac.ModUsers, rbac.ActionCreate))
+	admin.GET("/users/:id", accAPI.getUser, need(rbac.ModUsers, rbac.ActionView))
+	admin.DELETE("/users/:id", accAPI.deleteUser, need(rbac.ModUsers, rbac.ActionDelete))
+	admin.POST("/users/:id/approve", accAPI.approve, need(rbac.ModUsers, rbac.ActionApprove))
+	admin.POST("/users/:id/reject", accAPI.reject, need(rbac.ModUsers, rbac.ActionApprove))
+	admin.POST("/users/:id/suspend", accAPI.suspend, need(rbac.ModUsers, rbac.ActionUpdate))
+	admin.POST("/users/:id/reactivate", accAPI.reactivate, need(rbac.ModUsers, rbac.ActionUpdate))
+	admin.PUT("/users/:id/access", accAPI.setAccess, need(rbac.ModUsers, rbac.ActionUpdate))
+	admin.GET("/access-review", accAPI.accessReview, need(rbac.ModUsers, rbac.ActionView))
+	// Roles and the permission catalog.
+	admin.GET("/permissions", accAPI.catalog, need(rbac.ModRoles, rbac.ActionView))
+	admin.GET("/roles", accAPI.listRoles, need(rbac.ModRoles, rbac.ActionView))
+	admin.POST("/roles", accAPI.createRole, need(rbac.ModRoles, rbac.ActionCreate))
+	admin.GET("/roles/:id", accAPI.getRole, need(rbac.ModRoles, rbac.ActionView))
+	admin.PUT("/roles/:id", accAPI.updateRole, need(rbac.ModRoles, rbac.ActionUpdate))
+	admin.DELETE("/roles/:id", accAPI.deleteRole, need(rbac.ModRoles, rbac.ActionDelete))
+	// Companies.
+	admin.POST("/companies", accAPI.createCompany, need(rbac.ModCompanies, rbac.ActionCreate))
+	// Audit and integrations.
+	admin.GET("/audit", listAudit(s), need(rbac.ModAudit, rbac.ActionView))
 	admin.GET("/bot/logs", func(c echo.Context) error {
-		u, _ := middleware.CurrentUser(c)
-		scope := u.TenantID
-		if u.Role == models.RoleGroupSuperAdmin {
-			scope = ""
-		}
-		logs, err := s.ListBotLogs(c.Request().Context(), scope, 50)
+		p, _ := middleware.CurrentPrincipal(c)
+		tenant, _ := p.TenantFilter(rbac.ModAudit, rbac.ActionView)
+		logs, err := s.ListBotLogs(c.Request().Context(), tenant, 50)
 		if err != nil {
 			return httpx.Err(c, http.StatusInternalServerError, "could not read bot logs")
 		}
 		return httpx.OK(c, map[string]any{"logs": logs})
-	})
-	admin.GET("/ping", func(c echo.Context) error {
-		u, _ := middleware.CurrentUser(c)
-		return httpx.OK(c, map[string]any{"ok": true, "as": u.Email, "role": u.Role})
-	})
-	admin.GET("/audit", listAudit(s))
+	}, need(rbac.ModAudit, rbac.ActionView))
+	admin.POST("/kb/sync", content.syncNow, need(rbac.ModIntegrations, rbac.ActionUpdate))
+	admin.GET("/slack/hub", slackH.hubStatus, need(rbac.ModIntegrations, rbac.ActionView))
 
 	return e
 }
@@ -180,34 +205,25 @@ func splitOrigins(v string) []string {
 	return out
 }
 
-func health(s store.Store) echo.HandlerFunc {
+// health is public. dev_auth tells the login page whether to offer the
+// local no-password sign-in.
+func health(s store.Store, devAuth bool) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		dbOK := s.Ping(c.Request().Context()) == nil
 		return httpx.OK(c, map[string]any{
-			"status": "ok",
-			"store":  s.Kind(),
+			"status":        "ok",
+			"store":         s.Kind(),
 			"store_healthy": dbOK,
+			"dev_auth":      devAuth,
 		})
 	}
 }
 
-func me(c echo.Context) error {
-	u, ok := middleware.CurrentUser(c)
-	if !ok {
-		return httpx.Err(c, http.StatusUnauthorized, "no user")
-	}
-	return httpx.OK(c, u)
-}
-
 func listAudit(s store.Store) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		u, _ := middleware.CurrentUser(c)
-		// Group Super Admin sees all tenants; company admins are scoped to theirs.
-		scope := u.TenantID
-		if u.Role == models.RoleGroupSuperAdmin {
-			scope = ""
-		}
-		entries, err := s.RecentAudit(c.Request().Context(), scope, 50)
+		p, _ := middleware.CurrentPrincipal(c)
+		tenant, _ := p.TenantFilter(rbac.ModAudit, rbac.ActionView)
+		entries, err := s.RecentAudit(c.Request().Context(), tenant, 200)
 		if err != nil {
 			return httpx.Err(c, http.StatusInternalServerError, "could not read audit log")
 		}

@@ -10,6 +10,7 @@ import (
 	"lyceumconnect/backend/internal/meetingai"
 	"lyceumconnect/backend/internal/middleware"
 	"lyceumconnect/backend/internal/models"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/store"
 )
 
@@ -47,18 +48,35 @@ func (a *meetingsAPI) ingest(c echo.Context) error {
 	return c.JSON(http.StatusCreated, map[string]any{"meeting": meeting, "tasks": tasks})
 }
 
+func meetingTarget(m *models.Meeting) rbac.Target {
+	return rbac.Target{TenantID: m.TenantID, OwnerIDs: []string{m.CreatedByID}}
+}
+
+// taskTarget: a task belongs to its creator and its assignee.
+func taskTarget(t *models.Task) rbac.Target {
+	return rbac.Target{TenantID: t.TenantID, OwnerIDs: []string{t.CreatedByID, t.AssigneeID}}
+}
+
 func (a *meetingsAPI) listMeetings(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	ms, err := a.store.ListMeetings(c.Request().Context(), u.TenantID)
+	p, _ := middleware.CurrentPrincipal(c)
+	tenant, _ := p.TenantFilter(rbac.ModMeetings, rbac.ActionView)
+	all, err := a.store.ListMeetings(c.Request().Context(), tenant)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load meetings")
+	}
+	ms := make([]models.Meeting, 0, len(all))
+	for i := range all {
+		if p.CanOn(rbac.ModMeetings, rbac.ActionView, meetingTarget(&all[i])) {
+			ms = append(ms, all[i])
+		}
 	}
 	return httpx.OK(c, map[string]any{"meetings": ms})
 }
 
 func (a *meetingsAPI) getMeeting(c echo.Context) error {
+	p, _ := middleware.CurrentPrincipal(c)
 	m, err := a.store.GetMeeting(c.Request().Context(), c.Param("id"))
-	if err != nil || m == nil {
+	if err != nil || m == nil || !p.CanOn(rbac.ModMeetings, rbac.ActionView, meetingTarget(m)) {
 		return httpx.Err(c, http.StatusNotFound, "no such meeting")
 	}
 	return httpx.OK(c, m)
@@ -67,10 +85,17 @@ func (a *meetingsAPI) getMeeting(c echo.Context) error {
 // --- Task Manager ---
 
 func (a *meetingsAPI) listTasks(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	ts, err := a.store.ListTasks(c.Request().Context(), u.TenantID)
+	p, _ := middleware.CurrentPrincipal(c)
+	tenant, _ := p.TenantFilter(rbac.ModTasks, rbac.ActionView)
+	all, err := a.store.ListTasks(c.Request().Context(), tenant)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load tasks")
+	}
+	ts := make([]models.Task, 0, len(all))
+	for i := range all {
+		if p.CanOn(rbac.ModTasks, rbac.ActionView, taskTarget(&all[i])) {
+			ts = append(ts, all[i])
+		}
 	}
 	return httpx.OK(c, map[string]any{"tasks": ts})
 }
@@ -105,10 +130,14 @@ type updateTaskReq struct {
 }
 
 func (a *meetingsAPI) updateTask(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
 	t, err := a.store.GetTask(c.Request().Context(), c.Param("id"))
-	if err != nil || t == nil {
+	if err != nil || t == nil || !p.CanOn(rbac.ModTasks, rbac.ActionView, taskTarget(t)) {
 		return httpx.Err(c, http.StatusNotFound, "no such task")
+	}
+	if !p.CanOn(rbac.ModTasks, rbac.ActionUpdate, taskTarget(t)) {
+		return httpx.Err(c, http.StatusForbidden, "you can't change this task")
 	}
 	var r updateTaskReq
 	if err := c.Bind(&r); err != nil {

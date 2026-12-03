@@ -1,6 +1,8 @@
 // Package auth issues and validates the portal's session tokens and holds the
-// authentication handlers. Tokens are HS256 JWTs carrying the claims every
-// downstream RBAC check reads: tenant + role (spec §9, §10).
+// authentication handlers. A session token is an HS256 JWT that only proves
+// who the caller is (subject = account ID). What the account may do is looked
+// up from its current roles on every request, so approvals, role changes and
+// suspensions take effect immediately.
 package auth
 
 import (
@@ -12,13 +14,10 @@ import (
 	"lyceumconnect/backend/internal/models"
 )
 
-// Claims is the JWT payload. TenantID scopes multi-tenant data access; Role
-// drives authorization.
+// Claims is the JWT payload: identity only, never permissions.
 type Claims struct {
-	Email    string      `json:"email"`
-	Name     string      `json:"name"`
-	TenantID string      `json:"tenant_id"`
-	Role     models.Role `json:"role"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
 	jwt.RegisteredClaims
 }
 
@@ -26,10 +25,8 @@ type Claims struct {
 func Issue(cfg config.Config, u models.User) (string, time.Time, error) {
 	exp := time.Now().Add(time.Duration(cfg.JWTTTLMinutes) * time.Minute)
 	claims := Claims{
-		Email:    u.Email,
-		Name:     u.Name,
-		TenantID: u.TenantID,
-		Role:     u.Role,
+		Email: u.Email,
+		Name:  u.Name,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   u.ID,
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -50,20 +47,12 @@ func Parse(secret, tokenStr string) (*Claims, error) {
 			return nil, jwt.ErrTokenSignatureInvalid
 		}
 		return []byte(secret), nil
-	})
+	}, jwt.WithIssuer("lyceum-connect"), jwt.WithExpirationRequired())
 	if err != nil {
 		return nil, err
 	}
-	return claims, nil
-}
-
-// User reconstructs a domain User from validated claims.
-func (c *Claims) User() models.User {
-	return models.User{
-		ID:       c.Subject,
-		Email:    c.Email,
-		Name:     c.Name,
-		TenantID: c.TenantID,
-		Role:     c.Role,
+	if claims.Subject == "" {
+		return nil, jwt.ErrTokenInvalidSubject
 	}
+	return claims, nil
 }

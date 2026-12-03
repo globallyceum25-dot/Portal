@@ -13,7 +13,6 @@ import (
 	"golang.org/x/oauth2"
 
 	"lyceumconnect/backend/internal/config"
-	"lyceumconnect/backend/internal/models"
 )
 
 // Authenticator wraps the Microsoft Entra ID OIDC provider and the OAuth2 client
@@ -56,26 +55,19 @@ type entraClaims struct {
 	Roles             []string `json:"roles"` // Entra app roles
 }
 
-// toUser maps verified Entra claims to a domain User. Role comes from the app
-// roles claim (first value that matches one of ours), defaulting to employee.
-// Tenant defaults to the group tenant; company mapping is a later refinement.
-func (ec entraClaims) toUser() models.User {
-	email := ec.Email
+// identity returns the verified email and display name. Roles claimed by
+// Entra are ignored: portal access comes only from approval and the roles
+// administrators assign in the portal.
+func (ec entraClaims) identity() (email, name string) {
+	email = ec.Email
 	if email == "" {
 		email = ec.PreferredUsername
 	}
-	role := models.RoleEmployee
-	for _, r := range ec.Roles {
-		if models.Role(r).Valid() {
-			role = models.Role(r)
-			break
-		}
-	}
-	name := ec.Name
+	name = ec.Name
 	if name == "" {
 		name = email
 	}
-	return models.User{Email: email, Name: name, TenantID: "lgh", Role: role}
+	return email, name
 }
 
 // --- PKCE + one-time state helpers ---

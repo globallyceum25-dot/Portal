@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -17,8 +18,15 @@ type Config struct {
 	AllowedOrigin string
 	FrontendURL   string // where Entra callback redirects back with the session token
 	Entra         Entra
-	NIM           NIM
-	Slack         Slack
+	// SupabaseURL (e.g. https://<ref>.supabase.co) lets people sign in with
+	// their Supabase session: the backend verifies the access token against the
+	// project's public signing keys. Empty disables /api/auth/supabase.
+	SupabaseURL string
+	// BootstrapSuperAdmins lists emails that become Group Super Admin on sign-in
+	// while no active Super Admin exists. Used once, to create the first admin.
+	BootstrapSuperAdmins []string
+	NIM                  NIM
+	Slack                Slack
 }
 
 // Slack configures the Slack Integration Hub (spec §6). Unset => the log
@@ -65,13 +73,15 @@ func (e Entra) Configured() bool {
 
 func Load() Config {
 	return Config{
-		Port:          getenv("PORT", "8090"),
-		DatabaseURL:   getenv("DATABASE_URL", ""),
-		JWTSecret:     getenv("JWT_SECRET", "dev-insecure-change-me"),
-		JWTTTLMinutes: getenvInt("JWT_TTL_MINUTES", 60),
-		DevAuth:       getenvBool("DEV_AUTH", true),
-		AllowedOrigin: getenv("ALLOWED_ORIGIN", "http://localhost:8085"),
-		FrontendURL:   getenv("FRONTEND_URL", "http://localhost:8085/login.html"),
+		Port:                 getenv("PORT", "8090"),
+		DatabaseURL:          getenv("DATABASE_URL", ""),
+		JWTSecret:            getenv("JWT_SECRET", "dev-insecure-change-me"),
+		JWTTTLMinutes:        getenvInt("JWT_TTL_MINUTES", 60),
+		DevAuth:              getenvBool("DEV_AUTH", false),
+		AllowedOrigin:        getenv("ALLOWED_ORIGIN", "http://localhost:8085"),
+		FrontendURL:          getenv("FRONTEND_URL", "http://localhost:8085/login.html"),
+		SupabaseURL:          strings.TrimRight(getenv("SUPABASE_URL", ""), "/"),
+		BootstrapSuperAdmins: splitList(getenv("BOOTSTRAP_SUPER_ADMINS", "")),
 		Entra: Entra{
 			TenantID:     getenv("ENTRA_TENANT_ID", ""),
 			ClientID:     getenv("ENTRA_CLIENT_ID", ""),
@@ -114,4 +124,14 @@ func getenvBool(k string, def bool) bool {
 		}
 	}
 	return def
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

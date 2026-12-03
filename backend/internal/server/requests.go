@@ -10,6 +10,7 @@ import (
 	"lyceumconnect/backend/internal/lifecycle"
 	"lyceumconnect/backend/internal/middleware"
 	"lyceumconnect/backend/internal/models"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/store"
 )
 
@@ -29,8 +30,9 @@ func fail(c echo.Context, err error) error {
 }
 
 func (a *requestsAPI) listServices(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	svcs, err := a.store.ListServices(c.Request().Context(), u.TenantID)
+	p, _ := middleware.CurrentPrincipal(c)
+	tenant, _ := p.TenantFilter(rbac.ModCatalog, rbac.ActionView)
+	svcs, err := a.store.ListServices(c.Request().Context(), tenant)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load catalog")
 	}
@@ -44,12 +46,12 @@ type submitReq struct {
 }
 
 func (a *requestsAPI) submit(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r submitReq
 	if err := c.Bind(&r); err != nil {
 		return httpx.Err(c, http.StatusBadRequest, "invalid body")
 	}
-	jc, err := a.lc.Submit(c.Request().Context(), u, lifecycle.SubmitInput{
+	jc, err := a.lc.Submit(c.Request().Context(), p, lifecycle.SubmitInput{
 		ServiceID: r.ServiceID, Priority: r.Priority, Fields: r.Fields,
 	})
 	if err != nil {
@@ -59,8 +61,8 @@ func (a *requestsAPI) submit(c echo.Context) error {
 }
 
 func (a *requestsAPI) myRequests(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	jcs, err := a.store.ListJobCardsByRequester(c.Request().Context(), u.ID)
+	p, _ := middleware.CurrentPrincipal(c)
+	jcs, err := a.store.ListJobCardsByRequester(c.Request().Context(), p.User.ID)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load requests")
 	}
@@ -68,32 +70,42 @@ func (a *requestsAPI) myRequests(c echo.Context) error {
 }
 
 func (a *requestsAPI) getRequest(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	jc, err := a.store.GetJobCard(c.Request().Context(), c.Param("ref"))
 	if err != nil || jc == nil {
 		return httpx.Err(c, http.StatusNotFound, "no such request")
 	}
-	// Requester sees their own; staff roles see any within scope.
-	if jc.RequesterID != u.ID && u.Role == models.RoleEmployee {
-		return httpx.Err(c, http.StatusForbidden, "not your request")
+	if !lifecycle.CanView(p, jc) {
+		return httpx.Err(c, http.StatusNotFound, "no such request") // don't reveal it exists
 	}
 	return httpx.OK(c, jc)
 }
 
 func (a *requestsAPI) queue(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	if u.Role == models.RoleEmployee {
-		return httpx.Err(c, http.StatusForbidden, "queues are for staff")
+	p, _ := middleware.CurrentPrincipal(c)
+	queue := models.Queue(c.Param("queue"))
+	work := rbac.ActionFulfil
+	if queue == models.QueueLGHIT {
+		work = rbac.ActionReview
 	}
-	scope := u.TenantID
-	if u.Role == models.RoleGroupSuperAdmin {
-		scope = ""
+	if !p.Can(rbac.ModRequests, work) && p.Scope(rbac.ModRequests, rbac.ActionView) <= rbac.ScopeOwn {
+		return httpx.Err(c, http.StatusForbidden, "queues are for people who handle or oversee requests")
 	}
-	jcs, err := a.store.ListJobCardsByQueue(c.Request().Context(), scope, models.Queue(c.Param("queue")))
+	tenant, _ := p.TenantFilter(rbac.ModRequests, rbac.ActionView)
+	if wt, _ := p.TenantFilter(rbac.ModRequests, work); wt == "" {
+		tenant = "" // working the queue group-wide
+	}
+	all, err := a.store.ListJobCardsByQueue(c.Request().Context(), tenant, queue)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load queue")
 	}
-	return httpx.OK(c, map[string]any{"queue": c.Param("queue"), "requests": jcs})
+	jcs := make([]models.JobCard, 0, len(all))
+	for i := range all {
+		if lifecycle.CanView(p, &all[i]) || lifecycle.CanWork(p, work, &all[i]) {
+			jcs = append(jcs, all[i])
+		}
+	}
+	return httpx.OK(c, map[string]any{"queue": queue, "requests": jcs})
 }
 
 // --- transition handlers ---
@@ -111,10 +123,10 @@ type csatReq struct {
 }
 
 func (a *requestsAPI) approve(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r approveReq
 	_ = c.Bind(&r)
-	jc, err := a.lc.Approve(c.Request().Context(), u, c.Param("ref"), r.Decision, r.Comment)
+	jc, err := a.lc.Approve(c.Request().Context(), p, c.Param("ref"), r.Decision, r.Comment)
 	if err != nil {
 		return fail(c, err)
 	}
@@ -122,8 +134,8 @@ func (a *requestsAPI) approve(c echo.Context) error {
 }
 
 func (a *requestsAPI) acknowledge(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	jc, err := a.lc.Acknowledge(c.Request().Context(), u, c.Param("ref"))
+	p, _ := middleware.CurrentPrincipal(c)
+	jc, err := a.lc.Acknowledge(c.Request().Context(), p, c.Param("ref"))
 	if err != nil {
 		return fail(c, err)
 	}
@@ -131,8 +143,8 @@ func (a *requestsAPI) acknowledge(c echo.Context) error {
 }
 
 func (a *requestsAPI) start(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	jc, err := a.lc.Start(c.Request().Context(), u, c.Param("ref"))
+	p, _ := middleware.CurrentPrincipal(c)
+	jc, err := a.lc.Start(c.Request().Context(), p, c.Param("ref"))
 	if err != nil {
 		return fail(c, err)
 	}
@@ -140,10 +152,10 @@ func (a *requestsAPI) start(c echo.Context) error {
 }
 
 func (a *requestsAPI) forward(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r noteReq
 	_ = c.Bind(&r)
-	jc, err := a.lc.Forward(c.Request().Context(), u, c.Param("ref"), r.Note)
+	jc, err := a.lc.Forward(c.Request().Context(), p, c.Param("ref"), r.Note)
 	if err != nil {
 		return fail(c, err)
 	}
@@ -151,10 +163,10 @@ func (a *requestsAPI) forward(c echo.Context) error {
 }
 
 func (a *requestsAPI) reject(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r noteReq
 	_ = c.Bind(&r)
-	jc, err := a.lc.RejectReview(c.Request().Context(), u, c.Param("ref"), r.Note)
+	jc, err := a.lc.RejectReview(c.Request().Context(), p, c.Param("ref"), r.Note)
 	if err != nil {
 		return fail(c, err)
 	}
@@ -162,10 +174,10 @@ func (a *requestsAPI) reject(c echo.Context) error {
 }
 
 func (a *requestsAPI) complete(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r noteReq
 	_ = c.Bind(&r)
-	jc, err := a.lc.Complete(c.Request().Context(), u, c.Param("ref"), r.Note)
+	jc, err := a.lc.Complete(c.Request().Context(), p, c.Param("ref"), r.Note)
 	if err != nil {
 		return fail(c, err)
 	}
@@ -173,12 +185,12 @@ func (a *requestsAPI) complete(c echo.Context) error {
 }
 
 func (a *requestsAPI) csat(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
 	var r csatReq
 	if err := c.Bind(&r); err != nil {
 		return httpx.Err(c, http.StatusBadRequest, "invalid body")
 	}
-	jc, err := a.lc.SubmitCSAT(c.Request().Context(), u, c.Param("ref"), r.Rating, r.Comment)
+	jc, err := a.lc.SubmitCSAT(c.Request().Context(), p, c.Param("ref"), r.Rating, r.Comment)
 	if err != nil {
 		return fail(c, err)
 	}

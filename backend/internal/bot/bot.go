@@ -21,7 +21,9 @@ import (
 	"strings"
 
 	"lyceumconnect/backend/internal/config"
+	"lyceumconnect/backend/internal/lifecycle"
 	"lyceumconnect/backend/internal/models"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/store"
 )
 
@@ -86,7 +88,7 @@ func specs() []ToolSpec {
 }
 
 // Ask answers one question for a specific user, enforcing RBAC.
-func (a *Assistant) Ask(ctx context.Context, u models.User, question string) (Answer, error) {
+func (a *Assistant) Ask(ctx context.Context, p rbac.Principal, question string) (Answer, error) {
 	call, err := a.engine.Route(ctx, question, specs())
 	if err != nil {
 		call = ToolCall{Tool: "navigation", Arg: question}
@@ -95,15 +97,15 @@ func (a *Assistant) Ask(ctx context.Context, u models.User, question string) (An
 
 	switch call.Tool {
 	case "my_requests":
-		return a.myRequests(ctx, u, ans)
+		return a.myRequests(ctx, p, ans)
 	case "request_status":
-		return a.requestStatus(ctx, u, call.Arg, ans)
+		return a.requestStatus(ctx, p, call.Arg, ans)
 	case "my_tasks":
-		return a.myTasks(ctx, u, ans)
+		return a.myTasks(ctx, p, ans)
 	case "search_knowledge":
-		return a.searchKnowledge(ctx, u, call.Arg, ans)
+		return a.searchKnowledge(ctx, p, call.Arg, ans)
 	case "queue_summary":
-		return a.queueSummary(ctx, u, call.Arg, ans)
+		return a.queueSummary(ctx, p, call.Arg, ans)
 	default:
 		ans.Tools = []string{"navigation"}
 		ans.Text = navigation(call.Arg)
@@ -113,7 +115,8 @@ func (a *Assistant) Ask(ctx context.Context, u models.User, question string) (An
 
 // --- Tools. Each reads only what the caller is authorized to see. ---
 
-func (a *Assistant) myRequests(ctx context.Context, u models.User, ans Answer) (Answer, error) {
+func (a *Assistant) myRequests(ctx context.Context, p rbac.Principal, ans Answer) (Answer, error) {
+	u := p.User
 	cards, err := a.store.ListJobCardsByRequester(ctx, u.ID)
 	if err != nil {
 		return ans, err
@@ -143,18 +146,18 @@ func (a *Assistant) myRequests(ctx context.Context, u models.User, ans Answer) (
 	return ans, nil
 }
 
-func (a *Assistant) requestStatus(ctx context.Context, u models.User, ref string, ans Answer) (Answer, error) {
+func (a *Assistant) requestStatus(ctx context.Context, p rbac.Principal, ref string, ans Answer) (Answer, error) {
 	ref = strings.ToUpper(strings.TrimSpace(ref))
 	if ref == "" {
-		return a.myRequests(ctx, u, ans) // no ref given — fall back to the list
+		return a.myRequests(ctx, p, ans) // no ref given — fall back to the list
 	}
 	card, err := a.store.GetJobCard(ctx, ref)
 	if err != nil || card == nil {
 		ans.Text = fmt.Sprintf("I couldn't find a request with reference %s.", ref)
 		return ans, nil
 	}
-	// RBAC: requesters see their own; staff/admins see cards in their tenant.
-	if card.RequesterID != u.ID && !(canSeeQueues(u.Role) && sameTenant(u, card.TenantID)) {
+	// Same rule as the requests API: own requests, or ones within view scope.
+	if !lifecycle.CanView(p, card) {
 		ans.Text = fmt.Sprintf("You don't have access to request %s.", ref)
 		return ans, nil
 	}
@@ -181,7 +184,12 @@ func (a *Assistant) requestStatus(ctx context.Context, u models.User, ref string
 	return ans, nil
 }
 
-func (a *Assistant) myTasks(ctx context.Context, u models.User, ans Answer) (Answer, error) {
+func (a *Assistant) myTasks(ctx context.Context, p rbac.Principal, ans Answer) (Answer, error) {
+	u := p.User
+	if !p.Can(rbac.ModTasks, rbac.ActionView) {
+		ans.Text = "You don't have access to tasks."
+		return ans, nil
+	}
 	tasks, err := a.store.ListTasks(ctx, u.TenantID)
 	if err != nil {
 		return ans, err
@@ -225,8 +233,13 @@ func (a *Assistant) myTasks(ctx context.Context, u models.User, ans Answer) (Ans
 	return ans, nil
 }
 
-func (a *Assistant) searchKnowledge(ctx context.Context, u models.User, query string, ans Answer) (Answer, error) {
-	docs, err := a.store.ListDocuments(ctx, u.TenantID)
+func (a *Assistant) searchKnowledge(ctx context.Context, p rbac.Principal, query string, ans Answer) (Answer, error) {
+	if !p.Can(rbac.ModKnowledge, rbac.ActionView) {
+		ans.Text = "You don't have access to the Knowledge Center."
+		return ans, nil
+	}
+	docsTenant, _ := p.TenantFilter(rbac.ModKnowledge, rbac.ActionView)
+	docs, err := a.store.ListDocuments(ctx, docsTenant)
 	if err != nil {
 		return ans, err
 	}
@@ -271,16 +284,13 @@ func (a *Assistant) searchKnowledge(ctx context.Context, u models.User, query st
 	return ans, nil
 }
 
-func (a *Assistant) queueSummary(ctx context.Context, u models.User, queue string, ans Answer) (Answer, error) {
-	if !canSeeQueues(u.Role) {
-		ans.Text = "Queue summaries are available to IT reviewers, technicians, managers and admins only."
+func (a *Assistant) queueSummary(ctx context.Context, p rbac.Principal, queue string, ans Answer) (Answer, error) {
+	if p.Scope(rbac.ModRequests, rbac.ActionView) <= rbac.ScopeOwn &&
+		!p.Can(rbac.ModRequests, rbac.ActionReview) && !p.Can(rbac.ModRequests, rbac.ActionFulfil) {
+		ans.Text = "Queue summaries are available to people who handle or oversee requests."
 		return ans, nil
 	}
-	// Group Super Admin sees all tenants; others are scoped to their own.
-	scope := u.TenantID
-	if u.Role == models.RoleGroupSuperAdmin {
-		scope = ""
-	}
+	scope, _ := p.TenantFilter(rbac.ModRequests, rbac.ActionView)
 	wanted := parseQueue(queue)
 	queues := []models.Queue{models.QueueLGHIT, models.QueueZTE, models.QueueDepartment}
 	if wanted != "" {
@@ -289,9 +299,15 @@ func (a *Assistant) queueSummary(ctx context.Context, u models.User, queue strin
 	b := &strings.Builder{}
 	b.WriteString("Queue status:")
 	for _, q := range queues {
-		cards, err := a.store.ListJobCardsByQueue(ctx, scope, q)
+		all, err := a.store.ListJobCardsByQueue(ctx, scope, q)
 		if err != nil {
 			return ans, err
+		}
+		var cards []models.JobCard
+		for i := range all {
+			if lifecycle.CanView(p, &all[i]) {
+				cards = append(cards, all[i])
+			}
 		}
 		unack := 0
 		for _, c := range cards {
@@ -307,19 +323,6 @@ func (a *Assistant) queueSummary(ctx context.Context, u models.User, queue strin
 }
 
 // --- RBAC + formatting helpers ---
-
-func canSeeQueues(r models.Role) bool {
-	switch r {
-	case models.RoleLGHITReviewer, models.RoleZTETechnician, models.RoleHODManager,
-		models.RoleCompanyAdmin, models.RoleGroupSuperAdmin:
-		return true
-	}
-	return false
-}
-
-func sameTenant(u models.User, tenantID string) bool {
-	return u.Role == models.RoleGroupSuperAdmin || u.TenantID == tenantID
-}
 
 func matchesName(assignee, userName string) bool {
 	if assignee == "" || userName == "" {

@@ -529,9 +529,23 @@ function applyStoredProfile() {
 }
 
 function applyAccountIdentity() {
-  // Paint the backend identity straight away (sync), then let a Supabase
-  // session — real auth — take over once the client has loaded.
+  // Paint the backend identity straight away from the session token (sync).
   if (!lcApplyIdentity(lcSessionIdentity())) applyStoredProfile();
+  if (localStorage.getItem('lc-token')) {
+    // The backend is the authority: once js/api.js has loaded the account,
+    // show its role names and department.
+    document.addEventListener('lc-access', e => {
+      const m = e.detail || {};
+      const u = m.user || {};
+      const id = lcBuildIdentity(u.name, u.email, '', u.department, 'backend');
+      if (!id) return;
+      id.role = (m.roles || []).map(r => r.name).join(', ');
+      id.roleKey = (u.role_ids || [])[0] || '';
+      lcApplyIdentity(id);
+    });
+    return;
+  }
+  // Supabase-only mode (no backend): use the Supabase profile.
   lcSupabaseIdentity().then(id => { if (id) lcApplyIdentity(id); }).catch(() => {});
 }
 

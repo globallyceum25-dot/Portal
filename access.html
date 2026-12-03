@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account access — Lyceum Connect</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <meta name="theme-color" content="#4F6EF7">
+  <style>
+    body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+      background: radial-gradient(1200px 600px at 10% -10%, rgba(79,110,247,.18), transparent 60%),
+                  radial-gradient(900px 500px at 110% 110%, rgba(124,92,240,.16), transparent 60%), var(--bg-primary); }
+    .acc-card { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; box-shadow: var(--shadow-lg); padding: 32px; }
+    .acc-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; font-weight: 800; color: var(--text-primary); }
+    .acc-brand .mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff;
+      background: linear-gradient(135deg,#4F6EF7,#7C5CF0); font-size: 16px; }
+    .acc-icon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; margin-bottom: 14px; }
+    .acc-icon.wait { background: var(--primary-50); }
+    .acc-icon.stop { background: var(--error-light); }
+    .acc-card h1 { font-size: 22px; font-weight: 800; color: var(--text-primary); margin-bottom: 6px; }
+    .acc-card p.lead { color: var(--text-secondary); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
+    .acc-who { font-size: 13px; color: var(--text-secondary); background: var(--bg-tertiary); border-radius: 10px; padding: 10px 12px; margin-bottom: 18px; }
+    .acc-who b { color: var(--text-primary); }
+    .acc-sent { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+    .acc-sent b { color: var(--text-primary); }
+    .acc-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .acc-reason { border-left: 3px solid var(--error); padding: 8px 12px; background: var(--error-light); border-radius: 8px; color: var(--text-primary); font-size: 13px; margin-bottom: 16px; }
+    .acc-muted { font-size: 12px; color: var(--text-tertiary); margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <main class="acc-card" id="accCard" aria-live="polite">
+    <div class="acc-brand"><span class="mark">L</span>Lyceum Connect</div>
+    <div id="accBody"><p class="lead">Checking your account…</p></div>
+  </main>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+'use strict';
+(function () {
+  var body = document.getElementById('accBody');
+  var companies = [];
+  var pollTimer = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(title, msg, type) {
+    var box = document.getElementById('toastContainer');
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.innerHTML = '<div class="toast-content"><div class="toast-title">' + esc(title) + '</div><div class="toast-msg">' + esc(msg) + '</div></div>';
+    box.appendChild(t);
+    setTimeout(function () { t.remove(); }, 4000);
+  }
+  function companyName(id) {
+    var c = companies.find(function (x) { return x.id === id; });
+    return c ? c.name : id;
+  }
+  function who(u) {
+    return '<div class="acc-who">Signed in as <b>' + esc(u.name || u.email) + '</b> · ' + esc(u.email) + '</div>';
+  }
+  function signOutBtn() {
+    return '<button class="btn btn-ghost" type="button" onclick="logoutSession()">Sign out</button>';
+  }
+
+  function renderForm(u) {
+    var opts = companies.map(function (c) {
+      var sel = c.id === u.requested_tenant_id ? ' selected' : '';
+      return '<option value="' + esc(c.id) + '"' + sel + '>' + esc(c.name) + '</option>';
+    }).join('');
+    return '' +
+      '<form id="reqForm">' +
+        '<div class="form-group"><label class="form-label" for="reqCompany">Company</label>' +
+          '<select class="form-control form-select" id="reqCompany" required><option value="">Choose your company…</option>' + opts + '</select></div>' +
+        '<div class="form-group" style="margin-top:12px"><label class="form-label" for="reqDept">Department</label>' +
+          '<input class="form-control" id="reqDept" maxlength="120" placeholder="e.g. Finance" value="' + esc(u.requested_department || '') + '"></div>' +
+        '<div class="form-group" style="margin-top:12px"><label class="form-label" for="reqNote">Note for the administrator (optional)</label>' +
+          '<textarea class="form-control" id="reqNote" rows="3" maxlength="500" placeholder="Your role, manager, or anything that helps them approve you">' + esc(u.request_note || '') + '</textarea></div>' +
+        '<div class="acc-actions"><button class="btn btn-primary" type="submit" id="reqSubmit">Send request</button>' + signOutBtn() + '</div>' +
+      '</form>';
+  }
+
+  function render(m) {
+    var u = m.user || {};
+    clearTimeout(pollTimer);
+    if (m.status === 'active') { location.href = 'index.html'; return; }
+
+    if (m.status === 'pending') {
+      var asked = !!u.requested_tenant_id;
+      var html = '<div class="acc-icon wait">⏳</div>' +
+        '<h1>' + (asked ? 'Waiting for approval' : 'Request access') + '</h1>' +
+        '<p class="lead">' + (asked
+          ? 'An administrator of <b>' + esc(companyName(u.requested_tenant_id)) + '</b> will review your request. You can use the portal as soon as they approve it; this page checks automatically.'
+          : 'Your account has been created. Tell us which company and department you work in, and an administrator there will approve your access.') + '</p>' +
+        who(u);
+      if (asked) {
+        html += '<div class="acc-sent">Requested: <b>' + esc(companyName(u.requested_tenant_id)) + '</b>' +
+          (u.requested_department ? ' · ' + esc(u.requested_department) : '') + '</div>' +
+          '<div class="acc-actions"><button class="btn btn-primary" type="button" id="checkBtn">Check again</button>' +
+          '<button class="btn btn-secondary" type="button" id="editBtn">Change request</button>' + signOutBtn() + '</div>' +
+          '<p class="acc-muted">Approvals usually happen within one working day.</p>';
+        body.innerHTML = html;
+        document.getElementById('checkBtn').onclick = function () { load(true); };
+        document.getElementById('editBtn').onclick = function () { body.innerHTML = html.split('<div class="acc-sent">')[0] + renderForm(u); wireForm(); };
+        pollTimer = setTimeout(function () { load(false); }, 20000);
+      } else {
+        body.innerHTML = html + renderForm(u);
+        wireForm();
+      }
+      return;
+    }
+
+    var title = m.status === 'suspended' ? 'Your access is suspended' : 'Your request was declined';
+    var lead = m.status === 'suspended'
+      ? 'An administrator has suspended this account. Contact your company administrator or Group IT if you think this is a mistake.'
+      : 'An administrator declined your request for access. Contact your company administrator if you think this is a mistake.';
+    body.innerHTML = '<div class="acc-icon stop">⛔</div><h1>' + title + '</h1><p class="lead">' + lead + '</p>' + who(u) +
+      (u.status_reason ? '<div class="acc-reason"><b>Reason:</b> ' + esc(u.status_reason) + '</div>' : '') +
+      '<div class="acc-actions">' + signOutBtn() + '</div>';
+  }
+
+  function wireForm() {
+    var form = document.getElementById('reqForm');
+    if (!form) return;
+    form.onsubmit = async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById('reqSubmit');
+      btn.disabled = true;
+      try {
+        await LC.post('/api/me/access-request', {
+          tenant_id: document.getElementById('reqCompany').value,
+          department: document.getElementById('reqDept').value,
+          note: document.getElementById('reqNote').value,
+        });
+        toast('Request sent', 'An administrator will review it.', 'success');
+        load(true);
+      } catch (err) {
+        btn.disabled = false;
+        toast('Could not send', err.message || 'Please try again.', 'error');
+      }
+    };
+  }
+
+  async function load(refresh) {
+    if (!LC.token()) {
+      body.innerHTML = '<h1>Sign in first</h1><p class="lead">This page shows the status of a portal account.</p>' +
+        '<div class="acc-actions"><a class="btn btn-primary" href="login.html">Go to sign-in</a></div>';
+      return;
+    }
+    try {
+      if (!companies.length) companies = (await LC.get('/api/companies')).companies || [];
+      render(await LC.me(refresh));
+    } catch (err) {
+      body.innerHTML = '<h1>Can’t reach the portal</h1><p class="lead">' + esc(err.message || 'The portal service is unavailable.') +
+        '</p><div class="acc-actions"><button class="btn btn-primary" type="button" onclick="location.reload()">Try again</button>' + signOutBtn() + '</div>';
+    }
+  }
+
+  load(true);
+})();
+</script>
+</body>
+</html>
