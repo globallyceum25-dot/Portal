@@ -172,3 +172,45 @@ func TestHTTP_RoleEditorAndCatalog(t *testing.T) {
 		t.Fatalf("delete unused role: %d", code)
 	}
 }
+
+func TestHTTP_ManagerSeesAndApprovesDepartmentRequests(t *testing.T) {
+	c := newTestServer(t)
+	root, _ := c.login("root@lgh.lk", nil)
+	for _, p := range []struct{ email, dept, role string }{
+		{"emp@lgh.lk", "Finance", "employee"}, {"hod@lgh.lk", "Finance", "hod_manager"}, {"other.hod@lgh.lk", "Sales", "hod_manager"},
+	} {
+		if code, out := c.do(http.MethodPost, "/api/admin/users", root, map[string]any{
+			"email": p.email, "tenant_id": "lgh", "department": p.dept, "role_ids": []string{p.role}}); code != 201 {
+			t.Fatalf("invite %s: %d %v", p.email, code, out)
+		}
+	}
+	emp, _ := c.login("emp@lgh.lk", nil)
+	hod, _ := c.login("hod@lgh.lk", nil)
+	other, _ := c.login("other.hod@lgh.lk", nil)
+
+	code, jc := c.do(http.MethodPost, "/api/requests", emp, map[string]any{"service_id": "leave-request"})
+	if code != 201 || jc["status"] != "pending_approval" {
+		t.Fatalf("leave request: %d %v", code, jc)
+	}
+	ref := jc["ref"].(string)
+
+	count := func(tok string) int {
+		_, out := c.do(http.MethodGet, "/api/requests?view=team", tok, nil)
+		return len(out["requests"].([]any))
+	}
+	if n := count(hod); n != 1 {
+		t.Fatalf("Finance HOD should see the Finance request, got %d", n)
+	}
+	if n := count(other); n != 0 {
+		t.Fatalf("Sales HOD should not see Finance requests, got %d", n)
+	}
+	if n := count(emp); n != 0 {
+		t.Fatalf("employee team view should be empty, got %d", n)
+	}
+	if code, out := c.do(http.MethodPost, "/api/requests/"+ref+"/approve", other, map[string]any{"decision": "approve"}); code != 403 {
+		t.Fatalf("other department's HOD approved: %d %v", code, out)
+	}
+	if code, out := c.do(http.MethodPost, "/api/requests/"+ref+"/approve", hod, map[string]any{"decision": "approve"}); code != 200 {
+		t.Fatalf("department HOD could not approve: %d %v", code, out)
+	}
+}

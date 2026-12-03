@@ -299,14 +299,14 @@
 
   function rServices() {
     return '<div class="svc-grid">' + SERVICES.map(function (s) {
-      return '<button class="svc" data-svc="' + s.id + '" type="button"><span class="svc-ic" style="background:' + s.color + '22;color:' + s.color + '">' + ic(s.ic) + '</span><span class="svc-l">' + esc(s.short) + '</span></button>';
+      return '<button class="svc" data-requires="requests.create" data-svc="' + s.id + '" type="button"><span class="svc-ic" style="background:' + s.color + '22;color:' + s.color + '">' + ic(s.ic) + '</span><span class="svc-l">' + esc(s.short) + '</span></button>';
     }).join('') + '</div>';
   }
   function rMeetingRooms() {
-    return emptyTile('Live room availability isn’t connected yet.') .replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-svc="room">Request a room booking →</a></div>');
+    return emptyTile('Live room availability isn’t connected yet.') .replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-requires="requests.create" data-svc="room">Request a room booking →</a></div>');
   }
   function rVehicles() {
-    return emptyTile('Live fleet availability isn’t connected yet.').replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-svc="vehicle">Request a vehicle →</a></div>');
+    return emptyTile('Live fleet availability isn’t connected yet.').replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-requires="requests.create" data-svc="vehicle">Request a vehicle →</a></div>');
   }
 
   /* booking modal */

@@ -128,6 +128,7 @@ then applied.
 POST /auth/supabase              {access_token} → session (Supabase sign-in)
 POST /auth/dev-login             {email, name}  → session (DEV_AUTH only)
 GET  /me                         account, status, roles, permissions map
+GET  /requests?view=team         requests in the caller's view scope beyond their own
 POST /me/access-request          {tenant_id, department, note}   (pending only)
 GET  /companies                  company list for the access request form
 
@@ -195,8 +196,32 @@ back to `pending` with their previous role on record, for an admin to confirm.
   - Loads `/me` once and sends inactive accounts to `access.html`.
   - Exposes `window.LCAccess` and `LC.can('module.action', minScope)`.
   - Hides elements marked `data-requires="module.action"` unless the account
-    holds that permission.
+    holds that permission, including elements other scripts add later.
+  - Hides sidebar and in-page links to pages the account can't use, and shows
+    a "no access" panel if such a page is opened directly.
   - Adds an "Access Control" link for administrators.
+- **Controls on each page:** controls are shown only to people holding the
+  permission, at any scope. The backend still checks the scope against each
+  record.
+
+  | Control | Permission |
+  |---|---|
+  | Raise a request | `requests.create` |
+  | Approve or reject | `requests.approve` |
+  | Forward to ZTE | `requests.review` |
+  | Acknowledge, start, complete | `requests.fulfil` |
+  | Add, edit or complete a task; send reminders | `tasks.create` / `tasks.update` |
+  | Delete a task | `tasks.delete` |
+  | Record or save a meeting | `meetings.create` |
+  | Convert action items to tasks | `tasks.create` |
+  | Publish a meeting or document to the Knowledge Center | `knowledge.create` |
+  | Publish an announcement (department, company or group, by scope) | `announcements.create` |
+  | Add or import employees | `directory.create` |
+  | Edit an employee | `directory.update` |
+  | Export or print reports | `reports.export` |
+
+  Staff queues load from `requests.review` and `requests.fulfil`. Managers
+  see their scope's requests through `GET /api/requests?view=team`.
 - **Access Control (`access-admin.html`, `js/access-admin.js`):**
   - Approvals queue.
   - Accounts: change access, suspend and reactivate, add a person.
@@ -208,10 +233,6 @@ back to `pending` with their previous role on record, for an admin to confirm.
 
 ## Not done yet
 
-- **Hiding individual controls:** pages don't yet hide each control the
-  account can't use (for example "Publish announcement" for people without
-  `announcements.create`). Add `data-requires` to them. The backend already
-  refuses these actions.
 - **Departments:** department lists per company. Today a department is free
   text, matched case-insensitively.
 - **Queue assignment:** assignment groups per queue. Today the ZTE Technician

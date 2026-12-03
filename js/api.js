@@ -7,8 +7,13 @@
      - window.LCAccess = { user, status, roles, permissions }
      - LC.can('module.action') for showing/hiding controls
      - elements with data-requires="module.action" (comma = any of)
-       stay hidden unless the account holds one of those permissions
+       stay hidden unless the account holds one of those permissions,
+       including elements other scripts add later
+     - links (sidebar and in-page) to pages the account can't use are
+       hidden, and opening such a page directly shows "no access"
      - an "Access Control" link is added to the sidebar for admins
+   Without a backend session (Supabase-only mode) nothing is hidden here;
+   Supabase's own rules apply.
    The backend still enforces every permission; this only shapes the UI.
    ============================================================ */
 (function () {
@@ -144,12 +149,77 @@
   // ---- Page gate ---------------------------------------------------------------
   var ADMIN_KEYS = 'users.view,roles.view,audit.view,companies.create';
 
+  // What each page needs. Pages not listed are open to every active account.
+  var PAGE_NEEDS = {
+    'dashboards.html': 'reports.view',
+    'service-catalog.html': 'service_catalog.view',
+    'request-form.html': 'requests.create',
+    'request-tracking.html': 'requests.view',
+    'knowledge-center.html': 'knowledge.view',
+    'announcements.html': 'announcements.view',
+    'employee-directory.html': 'directory.view',
+    'employee.html': 'directory.view',
+    'meeting-transcription.html': 'meetings.view,meetings.create',
+    'tasks.html': 'tasks.view',
+    'access-admin.html': ADMIN_KEYS,
+  };
+  LC.pageNeeds = PAGE_NEEDS;
+
+  function pageOf(href) {
+    if (!href || /^(https?:|mailto:|tel:|#|javascript:)/i.test(href)) return '';
+    return href.split('#')[0].split('?')[0].split('/').pop();
+  }
+
+  var accessKnown = false;
+
   function applyPermissionVisibility(root) {
-    (root || document).querySelectorAll('[data-requires]').forEach(function (el) {
-      el.hidden = !LC.canAny(el.getAttribute('data-requires'));
+    if (!accessKnown) return;
+    var scope = root && root.querySelectorAll ? root : document;
+    var nodes = Array.prototype.slice.call(scope.querySelectorAll('[data-requires], a[href]'));
+    if (scope !== document && scope.matches && scope.matches('[data-requires], a[href]')) nodes.push(scope);
+    nodes.forEach(function (el) {
+      var need = el.getAttribute('data-requires');
+      if (need == null && el.tagName === 'A') need = PAGE_NEEDS[pageOf(el.getAttribute('href'))];
+      if (!need) return;
+      var ok = LC.canAny(need);
+      el.toggleAttribute('data-perm-hidden', !ok);
+      if (el.hasAttribute('data-requires')) el.hidden = !ok;
     });
   }
   LC.applyPermissionVisibility = applyPermissionVisibility;
+
+  function blockPage() {
+    var need = PAGE_NEEDS[page];
+    if (!need || page === 'access-admin.html' || LC.canAny(need)) return;
+    var main = document.querySelector('main.page-content, main');
+    if (!main) return;
+    main.innerHTML = '<div style="max-width:520px;margin:48px auto;text-align:center;padding:32px;border:1px solid var(--border);' +
+      'border-radius:18px;background:var(--surface)"><div style="font-size:30px;margin-bottom:10px">🔒</div>' +
+      '<h1 style="font-size:20px;font-weight:800;color:var(--text-primary);margin-bottom:6px">You don’t have access to this page</h1>' +
+      '<p style="color:var(--text-secondary);font-size:14px;line-height:1.5">Your roles don’t include it. If you need it for your work, ask your company administrator.</p>' +
+      '<a href="index.html" class="btn btn-primary" style="margin-top:16px;display:inline-flex">Back to dashboard</a></div>';
+  }
+
+  // Hide gated elements until permissions are known (no flash of buttons),
+  // and keep hidden ones hidden even if a script sets their display.
+  var style = document.createElement('style');
+  style.textContent = 'html.lc-perm-loading [data-requires]{visibility:hidden!important}' +
+    '[data-perm-hidden]{display:none!important}';
+  (document.head || document.documentElement).appendChild(style);
+
+  function permissionsReady() {
+    accessKnown = true;
+    document.documentElement.classList.remove('lc-perm-loading');
+    applyPermissionVisibility();
+    addAdminNav();
+    blockPage();
+    // Keep applying to anything other scripts render later.
+    new MutationObserver(function (muts) {
+      muts.forEach(function (m) {
+        m.addedNodes.forEach(function (n) { if (n.nodeType === 1) applyPermissionVisibility(n); });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
 
   function addAdminNav() {
     if (!LC.canAny(ADMIN_KEYS)) return;
@@ -173,19 +243,24 @@
     else fn();
   }
 
+  // The account's access, once known (null without an active backend session).
+  LC.access = function () {
+    return LC.me().then(function (m) { return m && m.status === 'active' ? m : null; }, function () { return null; });
+  };
+
   if (token() && !onLogin) {
+    document.documentElement.classList.add('lc-perm-loading');
     LC.me().then(function (m) {
       if (!m) return;
       window.LCAccess = m;
       if (m.status !== 'active') { toAccessPage(); return; }
       ready(function () {
-        applyPermissionVisibility();
-        addAdminNav();
+        permissionsReady();
         document.dispatchEvent(new CustomEvent('lc-access', { detail: m }));
       });
-    }).catch(function () { /* backend unreachable: keep the page as is */ });
-  } else {
-    // No backend session: anything gated on a permission stays hidden.
-    ready(function () { applyPermissionVisibility(); });
+    }).catch(function () {
+      // Backend unreachable: show the page as it is.
+      document.documentElement.classList.remove('lc-perm-loading');
+    });
   }
 })();

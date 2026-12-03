@@ -62,6 +62,9 @@ func (a *requestsAPI) submit(c echo.Context) error {
 
 func (a *requestsAPI) myRequests(c echo.Context) error {
 	p, _ := middleware.CurrentPrincipal(c)
+	if c.QueryParam("view") == "team" {
+		return a.teamRequests(c, p)
+	}
 	jcs, err := a.store.ListJobCardsByRequester(c.Request().Context(), p.User.ID)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load requests")
@@ -195,4 +198,26 @@ func (a *requestsAPI) csat(c echo.Context) error {
 		return fail(c, err)
 	}
 	return httpx.OK(c, jc)
+}
+
+// teamRequests lists every request the caller may see beyond their own — e.g.
+// an HOD's department, so they can approve — filtered by requests.view scope.
+func (a *requestsAPI) teamRequests(c echo.Context, p rbac.Principal) error {
+	if p.Scope(rbac.ModRequests, rbac.ActionView) <= rbac.ScopeOwn {
+		return httpx.OK(c, map[string]any{"requests": []models.JobCard{}})
+	}
+	tenant, _ := p.TenantFilter(rbac.ModRequests, rbac.ActionView)
+	out := []models.JobCard{}
+	for _, q := range []models.Queue{models.QueueLGHIT, models.QueueZTE, models.QueueDepartment} {
+		cards, err := a.store.ListJobCardsByQueue(c.Request().Context(), tenant, q)
+		if err != nil {
+			return httpx.Err(c, http.StatusInternalServerError, "could not load requests")
+		}
+		for i := range cards {
+			if lifecycle.CanView(p, &cards[i]) {
+				out = append(out, cards[i])
+			}
+		}
+	}
+	return httpx.OK(c, map[string]any{"requests": out})
 }
