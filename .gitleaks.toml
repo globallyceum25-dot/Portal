@@ -1,0 +1,16 @@
+# Secret scanning (gitleaks, run in CI). Extends the default rules; only the
+# entries below are allowed, each for a stated reason.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Values that are public by design"
+regexTarget = "match"
+regexes = [
+  # Supabase *publishable* key: meant for browsers, protected by row-level security.
+  '''sb_publishable_[A-Za-z0-9_-]+''',
+]
+paths = [
+  # Example settings files hold placeholders, never real values.
+  '''(^|/)\.env(\.[a-z]+)*\.example$''',
+]

@@ -23,8 +23,8 @@ type Action struct {
 // Event is a single notification to deliver.
 type Event struct {
 	JobRef    string
-	Kind      string   // e.g. "submitted", "acknowledged", "completed"
-	Recipient string   // email of the requester or queue owner
+	Kind      string // e.g. "submitted", "acknowledged", "completed"
+	Recipient string // email of the requester or queue owner
 	Message   string
 	Category  string   // routing hint for the Slack Hub (e.g. "IT Support", "HR")
 	Actions   []Action // interactive buttons for bidirectional channels

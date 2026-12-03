@@ -40,9 +40,9 @@ type Report struct {
 	OpenRequests   int     `json:"open_requests"`
 	ResolvedTotal  int     `json:"resolved_total"`
 	TotalRequests  int     `json:"total_requests"`
-	SLACompliance  float64 `json:"sla_compliance"`   // % of resolved-or-active cards within SLA
+	SLACompliance  float64 `json:"sla_compliance"` // % of resolved-or-active cards within SLA
 	SLABreaches    int     `json:"sla_breaches"`
-	AvgCSAT        float64 `json:"avg_csat"`         // mean 1..5
+	AvgCSAT        float64 `json:"avg_csat"` // mean 1..5
 	CSATResponses  int     `json:"csat_responses"`
 	AvgResolveDays float64 `json:"avg_resolve_days"` // mean completion time in days
 

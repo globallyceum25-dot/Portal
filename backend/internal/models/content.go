@@ -20,8 +20,8 @@ type Document struct {
 	Company    string       `json:"company"`
 	Tags       []string     `json:"tags"`
 	Version    string       `json:"version"`
-	URL        string       `json:"url"`               // OneDrive/SharePoint web link
-	Source     string       `json:"source"`            // "onedrive"
+	URL        string       `json:"url"`    // OneDrive/SharePoint web link
+	Source     string       `json:"source"` // "onedrive"
 	ExternalID string       `json:"external_id,omitempty"`
 	ExpiresAt  *time.Time   `json:"expires_at,omitempty"` // drives expiry alerts
 	Versions   []DocVersion `json:"versions,omitempty"`
@@ -32,13 +32,13 @@ type Document struct {
 // Announcement scopes and priority (spec §7).
 type Announcement struct {
 	ID         string    `json:"id"`
-	TenantID   string    `json:"tenant_id"`  // "lgh" => group-wide, else company
-	Scope      string    `json:"scope"`      // group | company | department
+	TenantID   string    `json:"tenant_id"` // "lgh" => group-wide, else company
+	Scope      string    `json:"scope"`     // group | company | department
 	Department string    `json:"department,omitempty"`
 	Title      string    `json:"title"`
 	Body       string    `json:"body"`
-	Category   string    `json:"category"`   // HR Policy | IT Maintenance | Event | Achievement | Emergency
-	Priority   string    `json:"priority"`   // Normal | Important | Urgent
+	Category   string    `json:"category"` // HR Policy | IT Maintenance | Event | Achievement | Emergency
+	Priority   string    `json:"priority"` // Normal | Important | Urgent
 	AuthorID   string    `json:"author_id"`
 	AuthorName string    `json:"author_name"`
 	ReadBy     []string  `json:"read_by,omitempty"`

@@ -1,0 +1,196 @@
+# CI: runs on every pull request and every push to main.
+# "CI passed" (the last job) is the single required check for merging into
+# main; it is green only when every other job succeeded.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Formatting (gofmt)
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then
+            echo "::error::These files need gofmt -w:"; echo "$out"; exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: Tests (in-memory store, race detector)
+        run: go test -race -count=1 ./...
+      - name: Known vulnerabilities (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  backend-postgres:
+    name: Backend on Postgres + migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
+      DB_SCHEMA: lyceum_api
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Prepare the database like Supabase (extensions schema)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'create schema if not exists extensions; create extension if not exists pgcrypto schema extensions;'
+      - name: Apply migrations, then again (must be idempotent)
+        run: |
+          go run ./cmd/migrate
+          go run ./cmd/migrate | tee second-run.txt
+          grep -q "0 migration(s) applied\|nothing to apply" second-run.txt || { echo "::error::second migrate run applied something"; exit 1; }
+      - name: Tests against Postgres
+        env:
+          LC_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+          LC_TEST_DB_SCHEMA: lyceum_api
+        run: go test -count=1 -p 1 ./...
+
+  supabase-sql:
+    name: Live portal SQL (Supabase migrations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stand-in for Supabase's auth schema and roles
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f scripts/ci/supabase-stub.sql
+      - name: Apply all migrations in order
+        run: scripts/ci/apply-supabase-migrations.sh
+      - name: Second run applies nothing
+        run: |
+          scripts/ci/apply-supabase-migrations.sh | tee second-run.txt
+          grep -q "done: 0 migration(s) applied" second-run.txt
+      - name: Behaviour checks
+        run: psql "$DATABASE_URL" -X -q -f scripts/ci/supabase-checks.sql
+
+  site:
+    name: Site (static checks + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Scripts parse, page references exist
+        run: node scripts/ci/check-site.js
+      - name: Build
+        run: npm run build
+      - name: Build ships only the site
+        run: node scripts/ci/check-site.js --dist
+      - name: Cloudflare deploy dry run (validates wrangler.jsonc)
+        run: npx --yes wrangler@4 deploy --dry-run
+
+  container:
+    name: Backend container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t lyceum-api:ci backend
+      - name: Starts and answers its health check
+        run: |
+          docker run -d --name api -p 8090:8090 -e JWT_SECRET=ci-only -e DEV_AUTH=false lyceum-api:ci
+          for _ in $(seq 1 30); do curl -fsS localhost:8090/api/healthz && exit 0; sleep 1; done
+          docker logs api; exit 1
+
+  e2e:
+    name: End-to-end (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: Run (site + backend in memory)
+        run: npx playwright test
+      - name: Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [backend, backend-postgres, supabase-sql, site, container, e2e, secrets]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job succeeded
+        run: |
+          echo '${{ toJSON(needs) }}' | jq -e 'to_entries | all(.value.result == "success")' > /dev/null \
+            || { echo "::error::A CI job failed or was cancelled"; echo '${{ toJSON(needs) }}' | jq -r 'to_entries[] | "\(.key): \(.value.result)"'; exit 1; }

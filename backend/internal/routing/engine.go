@@ -12,10 +12,10 @@ import "lyceumconnect/backend/internal/models"
 
 // Plan is the routing decision for a new Job Card.
 type Plan struct {
-	Queue     models.Queue     // where the card enters once any approval clears
-	Status    models.JobStatus // its status on entry
-	Path      []models.Queue   // full planned journey
-	Reason    string           // human-readable justification (shown in the timeline)
+	Queue  models.Queue     // where the card enters once any approval clears
+	Status models.JobStatus // its status on entry
+	Path   []models.Queue   // full planned journey
+	Reason string           // human-readable justification (shown in the timeline)
 }
 
 // Route computes the plan for a service. It does not consider the approval gate;
