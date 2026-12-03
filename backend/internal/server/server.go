@@ -68,6 +68,9 @@ func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 
 	// --- Public routes ---
 	e.GET("/healthz", health(s, cfg.DevAuth))
+	// Same check under /api, for deployments that route only /api/* to the
+	// backend (portal.lgh.lk/api).
+	e.GET("/api/healthz", health(s, cfg.DevAuth))
 
 	api := e.Group("/api")
 	api.GET("/auth/login", authH.Login)

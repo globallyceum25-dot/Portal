@@ -24,6 +24,87 @@ git rev-parse --short HEAD           # note the deployed commit
 > the image), you don't need `--build` — a `git pull` + `docker compose restart
 > lyceum-portal-production` is enough.
 
+## Backend API at portal.lgh.lk/api (one-time setup)
+
+Access Control, the Service Catalog admin, per-service request forms,
+approvals and reference numbers all run on the Go backend in `backend/`. The
+site calls it at **`https://portal.lgh.lk/api/…`** (same address as the site),
+so it must run on this server next to `lyceum-portal-production`. Until it
+does, those features stay hidden in the portal.
+
+The backend's database is already set up: it uses the Portal Supabase project,
+schema `lyceum_api` (migrations applied).
+
+**1. Settings file.** Copy [`backend/.env.production.example`](backend/.env.production.example)
+to `.env.api` next to `docker-compose.yml` and fill in:
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | Supabase → Portal project → **Connect → Session pooler** URI (IPv4, port 5432), with the database password |
+| `JWT_SECRET` | output of `openssl rand -hex 32` (generate once, keep it) |
+| `BOOTSTRAP_SUPER_ADMINS` | the first Group Super Admin's email (only used while none exists) |
+| `SUPABASE_SERVICE_ROLE_KEY` | optional: stores attachments in private Supabase Storage instead of the database |
+
+Keep `DEV_AUTH=false`. `chmod 600 .env.api`; never commit it.
+
+**2. Compose service.** Add to `docker-compose.yml` (paths relative to the
+compose file; adjust `./lyceum-portal` to where the checkout is):
+
+```yaml
+  lyceum-api:
+    build: ./lyceum-portal/backend
+    env_file: .env.api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:8090"     # only reachable from this server / the tunnel
+```
+
+Then:
+
+```bash
+docker compose build lyceum-api
+docker compose run --rm --no-deps --entrypoint /app/migrate lyceum-api   # "nothing to apply" is fine
+docker compose up -d lyceum-api
+curl -s http://127.0.0.1:8091/api/healthz    # {"status":"ok","store":"postgres","store_healthy":true,...}
+```
+
+**3. Tunnel route.** Send `portal.lgh.lk/api/*` to the API; everything else
+still goes to the site. The `/api` rule must come **before** the site rule.
+
+- *Tunnel managed in the Cloudflare dashboard:* Zero Trust → Networks →
+  Tunnels → this tunnel → **Public hostnames → Add**: subdomain `portal`,
+  domain `lgh.lk`, path `^/api/`, service `HTTP` → `localhost:8091` (or
+  `lyceum-api:8090` if `cloudflared` runs in the same compose project). Move
+  it above the existing `portal.lgh.lk` entry.
+- *Tunnel managed by a `config.yml`:*
+
+  ```yaml
+  ingress:
+    - hostname: portal.lgh.lk
+      path: ^/api/
+      service: http://localhost:8091
+    - hostname: portal.lgh.lk
+      service: http://localhost:3001      # the existing site rule
+    - service: http_status:404
+  ```
+
+  then `sudo systemctl restart cloudflared`.
+
+Check from anywhere: `curl -s https://portal.lgh.lk/api/healthz` should return
+the JSON above. Then purge the Cloudflare cache (below) and sign in: the
+**Access Control** and **Service Catalog** admin links appear in the sidebar
+for administrators.
+
+**Each release** — the self-hosted workflow (below) rebuilds `lyceum-api`,
+applies new migrations and restarts it automatically once the service exists.
+By hand:
+
+```bash
+docker compose build lyceum-api
+docker compose run --rm --no-deps --entrypoint /app/migrate lyceum-api
+docker compose up -d lyceum-api
+```
+
 ## Purge the Cloudflare cache (required)
 
 Cloudflare caches the HTML/JS, so visitors keep seeing the old build until you purge:
