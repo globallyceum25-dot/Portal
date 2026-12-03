@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"lyceumconnect/backend/internal/access"
+	"lyceumconnect/backend/internal/catalog"
 	"lyceumconnect/backend/internal/config"
 	"lyceumconnect/backend/internal/store/storetest"
 )
@@ -54,10 +55,13 @@ func (c client) login(email string, extra map[string]any) (string, map[string]an
 
 func newTestServer(t *testing.T) client {
 	t.Helper()
-	cfg := config.Config{JWTSecret: "test-secret", JWTTTLMinutes: 60, DevAuth: true, AllowedOrigin: "http://localhost"}
+	cfg := config.Config{JWTSecret: "test-secret", JWTTTLMinutes: 60, DevAuth: true, AllowedOrigin: "http://localhost", RateLimit: 10000}
 	s := storetest.New(t)
 	acc := access.New(s, []string{"root@lgh.lk"})
 	if err := acc.EnsureSystemRoles(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.New(s).EnsureDefaults(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return client{t: t, e: New(cfg, s, acc)}
@@ -108,7 +112,8 @@ func TestHTTP_AccountApprovalLifecycle(t *testing.T) {
 	if code, out := c.do(http.MethodGet, "/api/requests", worker, nil); code != 200 {
 		t.Fatalf("approved account blocked: %d %v", code, out)
 	}
-	if code, out := c.do(http.MethodPost, "/api/requests", worker, map[string]any{"service_id": "it-support"}); code != 201 {
+	if code, out := c.do(http.MethodPost, "/api/requests", worker, map[string]any{"service_id": "it-support",
+		"answers": map[string]any{"issue_category": "hardware", "impact": "single_user", "urgency": "low", "location": "hq", "description": "Laptop won't start"}}); code != 201 {
 		t.Fatalf("approved employee could not raise a request: %d %v", code, out)
 	}
 	code, out = c.do(http.MethodGet, "/api/admin/users", worker, nil)
@@ -188,7 +193,8 @@ func TestHTTP_ManagerSeesAndApprovesDepartmentRequests(t *testing.T) {
 	hod, _ := c.login("hod@lgh.lk", nil)
 	other, _ := c.login("other.hod@lgh.lk", nil)
 
-	code, jc := c.do(http.MethodPost, "/api/requests", emp, map[string]any{"service_id": "leave-request"})
+	code, jc := c.do(http.MethodPost, "/api/requests", emp, map[string]any{"service_id": "leave-request",
+		"answers": map[string]any{"leave_type": "annual", "dates": map[string]any{"from": "2027-01-05", "to": "2027-01-07"}}})
 	if code != 201 || jc["status"] != "pending_approval" {
 		t.Fatalf("leave request: %d %v", code, jc)
 	}

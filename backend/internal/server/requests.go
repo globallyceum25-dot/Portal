@@ -24,6 +24,9 @@ type requestsAPI struct {
 func fail(c echo.Context, err error) error {
 	var le *lifecycle.Error
 	if errors.As(err, &le) {
+		if len(le.Fields) > 0 {
+			return c.JSON(le.Code, map[string]any{"error": le.Msg, "fields": le.Fields})
+		}
 		return httpx.Err(c, le.Code, le.Msg)
 	}
 	return httpx.Err(c, http.StatusInternalServerError, "unexpected error")
@@ -42,7 +45,8 @@ func (a *requestsAPI) listServices(c echo.Context) error {
 type submitReq struct {
 	ServiceID string            `json:"service_id"`
 	Priority  string            `json:"priority"`
-	Fields    map[string]string `json:"fields"`
+	Answers   map[string]any    `json:"answers"`
+	Fields    map[string]string `json:"fields"` // older flat form
 }
 
 func (a *requestsAPI) submit(c echo.Context) error {
@@ -52,7 +56,7 @@ func (a *requestsAPI) submit(c echo.Context) error {
 		return httpx.Err(c, http.StatusBadRequest, "invalid body")
 	}
 	jc, err := a.lc.Submit(c.Request().Context(), p, lifecycle.SubmitInput{
-		ServiceID: r.ServiceID, Priority: r.Priority, Fields: r.Fields,
+		ServiceID: r.ServiceID, Priority: r.Priority, Answers: r.Answers, Fields: r.Fields,
 	})
 	if err != nil {
 		return fail(c, err)
@@ -81,7 +85,12 @@ func (a *requestsAPI) getRequest(c echo.Context) error {
 	if !lifecycle.CanView(p, jc) {
 		return httpx.Err(c, http.StatusNotFound, "no such request") // don't reveal it exists
 	}
-	return httpx.OK(c, jc)
+	// Tell the page whether this person can decide the waiting approval step.
+	_, canApprove := lifecycle.CanApproveCurrent(p, jc)
+	return httpx.OK(c, struct {
+		*models.JobCard
+		CanApprove bool `json:"can_approve"`
+	}{jc, canApprove})
 }
 
 func (a *requestsAPI) queue(c echo.Context) error {

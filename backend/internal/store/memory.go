@@ -21,6 +21,10 @@ type Memory struct {
 	roles    map[string]*models.RoleDef // keyed by id
 	tenants  map[string]models.Tenant   // keyed by id
 	idents   map[string]string          // provider+"\x00"+subject → user id
+	cats     map[string]models.Category
+	forms    map[string]models.ServiceForm // serviceID+"#"+version
+	uploads  map[string]*models.Upload
+	blobs    map[string]blob
 	audits   []models.AuditEntry
 	services map[string]models.Service       // keyed by service id
 	jobs     map[string]*models.JobCard      // keyed by ref
@@ -41,6 +45,10 @@ func NewMemory() *Memory {
 		users:    make(map[string]*models.User),
 		roles:    make(map[string]*models.RoleDef),
 		idents:   make(map[string]string),
+		cats:     make(map[string]models.Category),
+		forms:    make(map[string]models.ServiceForm),
+		uploads:  make(map[string]*models.Upload),
+		blobs:    make(map[string]blob),
 		tenants:  map[string]models.Tenant{models.GroupTenantID: {ID: models.GroupTenantID, Name: "Lyceum Global Holdings", Slug: models.GroupTenantID}},
 		services: make(map[string]models.Service),
 		jobs:     make(map[string]*models.JobCard),
@@ -49,24 +57,7 @@ func NewMemory() *Memory {
 		meetings: make(map[string]*models.Meeting),
 		tasks:    make(map[string]*models.Task),
 	}
-	for _, s := range seedServices() {
-		m.services[s.ID] = s
-	}
 	return m
-}
-
-// seedServices is the service catalog configuration (which services exist and
-// how each routes: LGH IT review, approval gate, SLA). It is reference data the
-// request workflow needs, not sample records. In production this comes from the
-// admin-managed catalog.
-func seedServices() []models.Service {
-	return []models.Service{
-		{ID: "it-support", TenantID: "lgh", Name: "IT Support", Category: "IT Support", Department: "IT", SLAHours: 8, LGHITReviewRequired: true},
-		{ID: "email-account", TenantID: "lgh", Name: "Email Account", Category: "Email Accounts", Department: "IT", SLAHours: 24, LGHITReviewRequired: true},
-		{ID: "new-website", TenantID: "lgh", Name: "New Website / App Build", Category: "Websites & Applications Development", Department: "IT", SLAHours: 72, LGHITReviewRequired: true, ApprovalRequired: true},
-		{ID: "vehicle-booking", TenantID: "lgh", Name: "Company Vehicle Booking", Category: "Facility", Department: "Facility", SLAHours: 24},
-		{ID: "leave-request", TenantID: "lgh", Name: "Leave Request", Category: "HR", Department: "Human Resources", SLAHours: 48, ApprovalRequired: true},
-	}
 }
 
 func (m *Memory) Kind() string                   { return "memory" }
@@ -335,13 +326,27 @@ func (m *Memory) RecentAudit(_ context.Context, tenantID string, limit int) ([]m
 	return out, nil
 }
 
+type blob struct {
+	ct   string
+	data []byte
+}
+
+func copyService(s models.Service) models.Service {
+	s.Keywords = append([]string(nil), s.Keywords...)
+	s.Approvals = append([]models.ApprovalStep(nil), s.Approvals...)
+	s.HiddenFor = append([]string(nil), s.HiddenFor...)
+	s.Audience.Departments = append([]string(nil), s.Audience.Departments...)
+	s.Audience.RoleIDs = append([]string(nil), s.Audience.RoleIDs...)
+	return s
+}
+
 func (m *Memory) ListServices(_ context.Context, tenantID string) ([]models.Service, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var out []models.Service
 	for _, s := range m.services {
-		if s.TenantID == "lgh" || s.TenantID == tenantID {
-			out = append(out, s)
+		if tenantID == "" || s.TenantID == models.GroupTenantID || s.TenantID == tenantID {
+			out = append(out, copyService(s))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -352,10 +357,158 @@ func (m *Memory) GetService(_ context.Context, id string) (*models.Service, erro
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if s, ok := m.services[id]; ok {
-		cp := s
+		cp := copyService(s)
 		return &cp, nil
 	}
 	return nil, nil
+}
+
+func (m *Memory) CreateService(_ context.Context, s *models.Service) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.services[s.ID]; ok {
+		return ErrConflict
+	}
+	now := time.Now().UTC()
+	s.CreatedAt, s.UpdatedAt = now, now
+	m.services[s.ID] = copyService(*s)
+	return nil
+}
+
+func (m *Memory) UpdateService(_ context.Context, s *models.Service) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.services[s.ID]; !ok {
+		return fmt.Errorf("no service %s", s.ID)
+	}
+	s.UpdatedAt = time.Now().UTC()
+	m.services[s.ID] = copyService(*s)
+	return nil
+}
+
+func (m *Memory) DeleteService(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.services, id)
+	for k := range m.forms {
+		if strings.HasPrefix(k, id+"#") {
+			delete(m.forms, k)
+		}
+	}
+	return nil
+}
+
+func (m *Memory) ListCategories(_ context.Context) ([]models.Category, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]models.Category, 0, len(m.cats))
+	for _, c := range m.cats {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Sort != out[j].Sort {
+			return out[i].Sort < out[j].Sort
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+func (m *Memory) UpsertCategory(_ context.Context, c *models.Category) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cats[c.ID] = *c
+	return nil
+}
+
+func (m *Memory) DeleteCategory(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.cats, id)
+	return nil
+}
+
+func formKey(id string, v int) string { return fmt.Sprintf("%s#%d", id, v) }
+
+func copyForm(f models.ServiceForm) models.ServiceForm {
+	f.Fields = append([]models.FormField(nil), f.Fields...)
+	return f
+}
+
+func (m *Memory) GetForm(_ context.Context, serviceID string, version int) (*models.ServiceForm, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if f, ok := m.forms[formKey(serviceID, version)]; ok {
+		cp := copyForm(f)
+		return &cp, nil
+	}
+	return nil, nil
+}
+
+func (m *Memory) ListForms(_ context.Context, serviceID string) ([]models.ServiceForm, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []models.ServiceForm
+	for _, f := range m.forms {
+		if f.ServiceID == serviceID {
+			out = append(out, copyForm(f))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Version < out[j].Version })
+	return out, nil
+}
+
+func (m *Memory) SaveForm(_ context.Context, f *models.ServiceForm) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if f.CreatedAt.IsZero() {
+		f.CreatedAt = time.Now().UTC()
+	}
+	m.forms[formKey(f.ServiceID, f.Version)] = copyForm(*f)
+	return nil
+}
+
+func (m *Memory) CreateUpload(_ context.Context, u *models.Upload) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := *u
+	m.uploads[u.ID] = &cp
+	return nil
+}
+
+func (m *Memory) GetUpload(_ context.Context, id string) (*models.Upload, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if u, ok := m.uploads[id]; ok {
+		cp := *u
+		return &cp, nil
+	}
+	return nil, nil
+}
+
+func (m *Memory) UpdateUpload(_ context.Context, u *models.Upload) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := *u
+	m.uploads[u.ID] = &cp
+	return nil
+}
+
+func (m *Memory) PutBlob(_ context.Context, key, contentType string, data []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.blobs[key] = blob{ct: contentType, data: append([]byte(nil), data...)}
+	return nil
+}
+
+func (m *Memory) GetBlob(_ context.Context, key string) ([]byte, string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	b, ok := m.blobs[key]
+	if !ok {
+		return nil, "", fmt.Errorf("no file %s", key)
+	}
+	return append([]byte(nil), b.data...), b.ct, nil
 }
 
 func (m *Memory) CreateJobCard(_ context.Context, j *models.JobCard) (*models.JobCard, error) {

@@ -334,9 +334,24 @@
   }
   function matchOption(options, pick) { for (var i = 0; i < options.length; i++) { if (options[i].indexOf(pick) === 0 || pick.indexOf(options[i].split(' (')[0]) === 0) return options[i]; } return options[0]; }
   function closeBooking() { $('bkOverlay').classList.remove('show'); }
-  // Bookings are filed as real service requests (backend job card, or a row in
-  // the Supabase `requests` table). With neither session nothing is saved.
-  var BOOKING_SERVICE = { letter: 'leave-request' };   // everything else → Facility queue
+  // With the portal backend, each tile opens that service's own catalog form
+  // (request-form.html?service=…). Supabase-only mode keeps the quick modal,
+  // which files a row in the Supabase `requests` table.
+  var CATALOG_SERVICE = { vehicle: 'vehicle-booking', letter: 'service-letter', maint: 'maintenance', courier: 'courier' };
+  var CATALOG_MATCH = { room: /meeting room|room booking/i, entry: /entry pass|visitor/i, gate: /gate pass/i, parking: /parking/i };
+  var catalogList = null;
+  async function openCatalogService(id) {
+    var target = CATALOG_SERVICE[id];
+    if (!target && CATALOG_MATCH[id]) {
+      try {
+        if (!catalogList) catalogList = (await LC.get('/api/catalog')).services || [];
+        var hit = catalogList.find(function (s) { return s.kind !== 'link' && CATALOG_MATCH[id].test(s.name + ' ' + (s.keywords || []).join(' ')); });
+        if (hit) target = hit.id;
+      } catch (e) { /* fall back to the catalog page */ }
+    }
+    location.href = target ? 'request-form.html?service=' + encodeURIComponent(target) : 'service-catalog.html#admin';
+  }
+
   async function submitBooking(e) {
     e.preventDefault();
     var form = $('bkForm'), title = form.dataset.title || 'Request', svc = form.dataset.svc || '';
@@ -345,10 +360,7 @@
     var btn = form.querySelector('[type="submit"]'); if (btn) btn.disabled = true;
     try {
       var ref = null;
-      if (backendOn() && await LC.health()) {
-        var jc = await LC.post('/api/requests', { service_id: BOOKING_SERVICE[svc] || 'vehicle-booking', priority: 'Medium', fields: fields });
-        ref = jc.ref;
-      } else if (window.LCData && await LCData.live()) {
+      if (window.LCData && await LCData.live()) {
         var now = new Date(), who = window.LCIdentity || {};
         var row = {
           id: 'REQ-' + now.getFullYear() + '-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase(),
@@ -361,7 +373,7 @@
         if (res.error) throw new Error(res.error.message);
         ref = (res.data && res.data.id) || row.id;
       }
-      if (!ref) { if (window.showToast) showToast('Not submitted', 'Sign in (with the portal backend running) to make a booking.', 'error'); return; }
+      if (!ref) { if (window.showToast) showToast('Not submitted', 'Sign in to make a booking.', 'error'); return; }
       closeBooking();
       if (window.showToast) showToast(title + ' requested', 'Reference ' + ref + ' — track it under My Requests.', 'success');
       DATA.requests = await loadRequests(); render();
@@ -794,6 +806,7 @@
     document.addEventListener('click', function (e) {
       var el = e.target.closest('[data-svc]'); if (!el || el.disabled) return;
       e.preventDefault();
+      if (backendOn()) { openCatalogService(el.getAttribute('data-svc')); return; }
       openBooking(el.getAttribute('data-svc'), el.getAttribute('data-pick') || null);
     });
     $('bkClose').addEventListener('click', closeBooking);

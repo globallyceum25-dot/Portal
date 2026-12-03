@@ -8,11 +8,13 @@ import (
 
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
+	xrate "golang.org/x/time/rate"
 
 	"lyceumconnect/backend/internal/access"
 	"lyceumconnect/backend/internal/analytics"
 	"lyceumconnect/backend/internal/auth"
 	"lyceumconnect/backend/internal/bot"
+	"lyceumconnect/backend/internal/catalog"
 	"lyceumconnect/backend/internal/config"
 	"lyceumconnect/backend/internal/directory"
 	"lyceumconnect/backend/internal/httpx"
@@ -20,6 +22,7 @@ import (
 	"lyceumconnect/backend/internal/lifecycle"
 	"lyceumconnect/backend/internal/meetingai"
 	"lyceumconnect/backend/internal/middleware"
+	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/notify"
 	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/slack"
@@ -54,7 +57,11 @@ func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 	}
 	e.Use(echomw.CORSWithConfig(corsCfg))
 	// Rate limiting per client IP (spec §13.3). In-memory store for Phase 0.
-	e.Use(echomw.RateLimiter(echomw.NewRateLimiterMemoryStore(20)))
+	perSecond := cfg.RateLimit
+	if perSecond <= 0 {
+		perSecond = 20
+	}
+	e.Use(echomw.RateLimiter(echomw.NewRateLimiterMemoryStore(xrate.Limit(perSecond))))
 
 	authH := auth.NewHandler(cfg, s, acc)
 
@@ -92,10 +99,21 @@ func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 	lc := lifecycle.New(s, notifier)
 	reqs := &requestsAPI{store: s, lc: lc}
 	secure.GET("/services", reqs.listServices, need(rbac.ModCatalog, rbac.ActionView))
+
+	// Service catalog, request forms, attachments, approvals inbox.
+	cat := &catalogAPI{cat: catalog.New(s), store: s, blobs: pickBlobs(cfg, s)}
+	secure.GET("/catalog", cat.browse, need(rbac.ModCatalog, rbac.ActionView))
+	secure.GET("/catalog/services/:id", cat.offering, need(rbac.ModCatalog, rbac.ActionView))
+	secure.GET("/catalog/field-types", cat.fieldTypes, need(rbac.ModCatalog, rbac.ActionView))
+	secure.POST("/uploads", cat.upload, need(rbac.ModRequests, rbac.ActionCreate), echomw.BodyLimit("26M"))
+	secure.GET("/requests/:ref/files/:id", cat.download, need(rbac.ModRequests, rbac.ActionView))
+	secure.GET("/approvals", cat.approvals)
 	secure.POST("/requests", reqs.submit, need(rbac.ModRequests, rbac.ActionCreate))
 	secure.GET("/requests", reqs.myRequests, need(rbac.ModRequests, rbac.ActionView))
 	secure.GET("/requests/:ref", reqs.getRequest, need(rbac.ModRequests, rbac.ActionView))
-	secure.POST("/requests/:ref/approve", reqs.approve, need(rbac.ModRequests, rbac.ActionApprove))
+	// Approve: who may decide is set per step by the service's approval chain
+	// (line manager / role / named person), checked in the lifecycle.
+	secure.POST("/requests/:ref/approve", reqs.approve)
 	secure.POST("/requests/:ref/acknowledge", reqs.acknowledge, need(rbac.ModRequests, rbac.ActionFulfil))
 	secure.POST("/requests/:ref/start", reqs.start, need(rbac.ModRequests, rbac.ActionFulfil))
 	secure.POST("/requests/:ref/forward", reqs.forward, need(rbac.ModRequests, rbac.ActionReview))
@@ -166,6 +184,25 @@ func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 	admin.DELETE("/roles/:id", accAPI.deleteRole, need(rbac.ModRoles, rbac.ActionDelete))
 	// Companies.
 	admin.POST("/companies", accAPI.createCompany, need(rbac.ModCompanies, rbac.ActionCreate))
+	// Service catalog management (scope per service is checked inside).
+	admin.GET("/catalog/services", cat.adminList, need(rbac.ModCatalog, rbac.ActionView))
+	admin.POST("/catalog/services", cat.adminCreate, need(rbac.ModCatalog, rbac.ActionCreate))
+	admin.GET("/catalog/services/:id", cat.adminGet, need(rbac.ModCatalog, rbac.ActionView))
+	admin.PUT("/catalog/services/:id", cat.adminUpdate, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.DELETE("/catalog/services/:id", cat.adminDelete, need(rbac.ModCatalog, rbac.ActionDelete))
+	admin.PUT("/catalog/services/:id/form", cat.adminSaveForm, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.DELETE("/catalog/services/:id/form", cat.adminDiscardDraft, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.GET("/catalog/services/:id/versions/:version", cat.adminVersion, need(rbac.ModCatalog, rbac.ActionView))
+	admin.POST("/catalog/services/:id/publish", cat.adminPublish, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/services/:id/retire", cat.adminStatus(models.ServiceRetired), need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/services/:id/restore", cat.adminStatus(models.ServicePublished), need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/services/:id/hide", cat.adminHidden(true), need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/services/:id/show", cat.adminHidden(false), need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/services/:id/visibility", cat.serviceVisibility, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/categories/:id/visibility", cat.categoryVisibility, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.POST("/catalog/categories", cat.adminSaveCategory, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.PUT("/catalog/categories/:id", cat.adminSaveCategory, need(rbac.ModCatalog, rbac.ActionUpdate))
+	admin.DELETE("/catalog/categories/:id", cat.adminDeleteCategory, need(rbac.ModCatalog, rbac.ActionDelete))
 	// Audit and integrations.
 	admin.GET("/audit", listAudit(s), need(rbac.ModAudit, rbac.ActionView))
 	admin.GET("/bot/logs", func(c echo.Context) error {

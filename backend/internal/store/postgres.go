@@ -464,34 +464,220 @@ func (p *Postgres) CreateAudit(ctx context.Context, e models.AuditEntry) error {
 	return err
 }
 
+// ---- Service catalog -------------------------------------------------------------
+
+// scanService reads a services row: the JSONB doc when present, else the
+// legacy columns (services created before the catalog module).
+func scanService(r rowScanner) (*models.Service, error) {
+	var s models.Service
+	var doc []byte
+	var status string
+	if err := r.Scan(&s.ID, &s.TenantID, &s.Name, &s.Category, &s.Department, &s.SLAHours,
+		&s.LGHITReviewRequired, &s.ApprovalRequired, &status, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc) > 0 {
+		var full models.Service
+		if err := json.Unmarshal(doc, &full); err == nil {
+			full.ID, full.TenantID = s.ID, s.TenantID
+			return &full, nil
+		}
+	}
+	s.Status = models.ServiceStatus(status)
+	return &s, nil
+}
+
+const serviceCols = `id, tenant_id, name, category, department, sla_hours, lgh_it_review_required, approval_required, status, doc`
+
 func (p *Postgres) ListServices(ctx context.Context, tenantID string) ([]models.Service, error) {
-	rows, err := p.pool.Query(ctx,
-		`SELECT id, tenant_id, name, category, department, sla_hours, lgh_it_review_required, approval_required
-		   FROM services WHERE tenant_id = 'lgh' OR tenant_id = $1 ORDER BY name`, tenantID)
+	rows, err := p.pool.Query(ctx, `SELECT `+serviceCols+` FROM services
+		WHERE $1 = '' OR tenant_id = 'lgh' OR tenant_id = $1 ORDER BY name`, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []models.Service
 	for rows.Next() {
-		var s models.Service
-		if err := rows.Scan(&s.ID, &s.TenantID, &s.Name, &s.Category, &s.Department, &s.SLAHours, &s.LGHITReviewRequired, &s.ApprovalRequired); err != nil {
+		s, err := scanService(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, s)
+		out = append(out, *s)
 	}
 	return out, rows.Err()
 }
 
 func (p *Postgres) GetService(ctx context.Context, id string) (*models.Service, error) {
-	row := p.pool.QueryRow(ctx,
-		`SELECT id, tenant_id, name, category, department, sla_hours, lgh_it_review_required, approval_required
-		   FROM services WHERE id = $1`, id)
-	var s models.Service
-	if err := row.Scan(&s.ID, &s.TenantID, &s.Name, &s.Category, &s.Department, &s.SLAHours, &s.LGHITReviewRequired, &s.ApprovalRequired); err != nil {
+	s, err := scanService(p.pool.QueryRow(ctx, `SELECT `+serviceCols+` FROM services WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return &s, nil
+	return s, err
+}
+
+func (p *Postgres) CreateService(ctx context.Context, s *models.Service) error {
+	now := time.Now().UTC()
+	s.CreatedAt, s.UpdatedAt = now, now
+	doc, _ := json.Marshal(s)
+	_, err := p.pool.Exec(ctx, `INSERT INTO services (id, tenant_id, name, category, department, sla_hours,
+		lgh_it_review_required, approval_required, status, doc, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		s.ID, s.TenantID, s.Name, s.Category, s.Department, s.SLAHours, s.LGHITReviewRequired, s.ApprovalRequired, string(s.Status), doc, now)
+	if isUniqueViolation(err) {
+		return ErrConflict
+	}
+	return err
+}
+
+func (p *Postgres) UpdateService(ctx context.Context, s *models.Service) error {
+	s.UpdatedAt = time.Now().UTC()
+	doc, _ := json.Marshal(s)
+	tag, err := p.pool.Exec(ctx, `UPDATE services SET tenant_id=$2, name=$3, category=$4, department=$5, sla_hours=$6,
+		lgh_it_review_required=$7, approval_required=$8, status=$9, doc=$10, updated_at=$11 WHERE id=$1`,
+		s.ID, s.TenantID, s.Name, s.Category, s.Department, s.SLAHours, s.LGHITReviewRequired, s.ApprovalRequired, string(s.Status), doc, s.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("no service %s", s.ID)
+	}
+	return nil
+}
+
+func (p *Postgres) DeleteService(ctx context.Context, id string) error {
+	if _, err := p.pool.Exec(ctx, `DELETE FROM service_forms WHERE service_id=$1`, id); err != nil {
+		return err
+	}
+	_, err := p.pool.Exec(ctx, `DELETE FROM services WHERE id=$1`, id)
+	return err
+}
+
+func (p *Postgres) ListCategories(ctx context.Context) ([]models.Category, error) {
+	rows, err := p.pool.Query(ctx, `SELECT doc FROM catalog_categories ORDER BY sort, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Category
+	for rows.Next() {
+		var doc []byte
+		if err := rows.Scan(&doc); err != nil {
+			return nil, err
+		}
+		var c models.Category
+		if err := json.Unmarshal(doc, &c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) UpsertCategory(ctx context.Context, c *models.Category) error {
+	doc, _ := json.Marshal(c)
+	_, err := p.pool.Exec(ctx, `INSERT INTO catalog_categories (id, tenant_id, sort, doc) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id, sort=EXCLUDED.sort, doc=EXCLUDED.doc`,
+		c.ID, c.TenantID, c.Sort, doc)
+	return err
+}
+
+func (p *Postgres) DeleteCategory(ctx context.Context, id string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM catalog_categories WHERE id=$1`, id)
+	return err
+}
+
+func (p *Postgres) GetForm(ctx context.Context, serviceID string, version int) (*models.ServiceForm, error) {
+	var doc []byte
+	err := p.pool.QueryRow(ctx, `SELECT doc FROM service_forms WHERE service_id=$1 AND version=$2`, serviceID, version).Scan(&doc)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f models.ServiceForm
+	return &f, json.Unmarshal(doc, &f)
+}
+
+func (p *Postgres) ListForms(ctx context.Context, serviceID string) ([]models.ServiceForm, error) {
+	rows, err := p.pool.Query(ctx, `SELECT doc FROM service_forms WHERE service_id=$1 ORDER BY version`, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ServiceForm
+	for rows.Next() {
+		var doc []byte
+		if err := rows.Scan(&doc); err != nil {
+			return nil, err
+		}
+		var f models.ServiceForm
+		if err := json.Unmarshal(doc, &f); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) SaveForm(ctx context.Context, f *models.ServiceForm) error {
+	if f.CreatedAt.IsZero() {
+		f.CreatedAt = time.Now().UTC()
+	}
+	doc, _ := json.Marshal(f)
+	_, err := p.pool.Exec(ctx, `INSERT INTO service_forms (service_id, version, status, doc, created_at) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (service_id, version) DO UPDATE SET status=EXCLUDED.status, doc=EXCLUDED.doc`,
+		f.ServiceID, f.Version, f.Status, doc, f.CreatedAt)
+	return err
+}
+
+// uploadDoc stores the storage key too (it's hidden from JSON responses).
+type uploadDoc struct {
+	models.Upload
+	Key string `json:"storage_key"`
+}
+
+func (p *Postgres) CreateUpload(ctx context.Context, u *models.Upload) error {
+	doc, _ := json.Marshal(uploadDoc{Upload: *u, Key: u.StorageKey})
+	_, err := p.pool.Exec(ctx, `INSERT INTO uploads (id, owner_id, tenant_id, job_ref, created_at, doc) VALUES ($1,$2,$3,$4,$5,$6)`,
+		u.ID, u.OwnerID, u.TenantID, nullable(u.JobRef), u.CreatedAt, doc)
+	return err
+}
+
+func (p *Postgres) GetUpload(ctx context.Context, id string) (*models.Upload, error) {
+	var doc []byte
+	err := p.pool.QueryRow(ctx, `SELECT doc FROM uploads WHERE id=$1`, id).Scan(&doc)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var d uploadDoc
+	if err := json.Unmarshal(doc, &d); err != nil {
+		return nil, err
+	}
+	d.Upload.StorageKey = d.Key
+	return &d.Upload, nil
+}
+
+func (p *Postgres) UpdateUpload(ctx context.Context, u *models.Upload) error {
+	doc, _ := json.Marshal(uploadDoc{Upload: *u, Key: u.StorageKey})
+	_, err := p.pool.Exec(ctx, `UPDATE uploads SET job_ref=$2, doc=$3 WHERE id=$1`, u.ID, nullable(u.JobRef), doc)
+	return err
+}
+
+func (p *Postgres) PutBlob(ctx context.Context, key, contentType string, data []byte) error {
+	_, err := p.pool.Exec(ctx, `INSERT INTO attachment_blobs (key, content_type, data) VALUES ($1,$2,$3)
+		ON CONFLICT (key) DO UPDATE SET content_type=EXCLUDED.content_type, data=EXCLUDED.data`, key, contentType, data)
+	return err
+}
+
+func (p *Postgres) GetBlob(ctx context.Context, key string) ([]byte, string, error) {
+	var data []byte
+	var ct string
+	err := p.pool.QueryRow(ctx, `SELECT data, content_type FROM attachment_blobs WHERE key=$1`, key).Scan(&data, &ct)
+	return data, ct, err
 }
 
 // Job Cards are stored as a row of scalar columns plus a JSONB `doc` holding the

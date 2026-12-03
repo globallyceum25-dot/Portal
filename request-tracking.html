@@ -426,6 +426,31 @@
     }
     .sp-section-label:first-child { margin-top: 0; }
 
+    /* ---- catalog request details (answers, files, approvals) ---- */
+    .lc-files { display:flex; flex-direction:column; gap:6px; }
+    .lc-file { display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:12.5px; }
+    .lc-file .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-primary); }
+    .lc-file .s { color:var(--text-tertiary); font-size:11.5px; }
+    .lc-file button { border:1px solid var(--border); background:var(--bg-tertiary); color:var(--text-primary); border-radius:7px; padding:3px 9px; font-size:11.5px; font-weight:600; cursor:pointer; }
+    .lc-file button:hover { border-color:var(--primary); color:var(--primary); }
+    .lc-steps { display:flex; flex-direction:column; gap:0; margin-bottom:4px; }
+    .lc-step { display:flex; gap:10px; position:relative; padding-bottom:12px; }
+    .lc-step:not(:last-child)::before { content:""; position:absolute; left:11px; top:24px; bottom:0; width:2px; background:var(--border); }
+    .lc-step .dot { width:24px; height:24px; border-radius:50%; flex-shrink:0; display:grid; place-items:center; font-size:12px; font-weight:800;
+      background:var(--bg-tertiary); color:var(--text-tertiary); border:2px solid var(--border); }
+    .lc-step.approved .dot { background:rgba(34,197,94,.14); color:#16A34A; border-color:#22C55E; }
+    .lc-step.rejected .dot { background:rgba(239,68,68,.12); color:#DC2626; border-color:#EF4444; }
+    .lc-step.pending .dot { background:rgba(245,158,11,.14); color:#B45309; border-color:#F59E0B; }
+    .lc-step .t { font-size:13px; font-weight:700; color:var(--text-primary); }
+    .lc-step .m { font-size:12px; color:var(--text-secondary); margin-top:1px; }
+    .lc-step .c { font-size:12px; color:var(--text-secondary); margin-top:4px; padding:6px 9px; border-radius:8px; background:var(--bg-tertiary); white-space:pre-wrap; }
+    .lc-decide { border:1px solid rgba(245,158,11,.45); background:rgba(245,158,11,.07); border-radius:12px; padding:12px; margin:4px 0 16px; }
+    .lc-decide h4 { font-size:13px; font-weight:800; color:var(--text-primary); margin-bottom:6px; }
+    .lc-decide textarea { width:100%; min-height:64px; border:1px solid var(--border); border-radius:8px; padding:8px 10px; font:inherit; font-size:13px; background:var(--surface); color:var(--text-primary); resize:vertical; }
+    .lc-decide .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .lc-decide .err { color:var(--error,#DC2626); font-size:12px; margin-top:6px; }
+    .req-tab .appr-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#F59E0B; margin-right:6px; vertical-align:middle; }
+
     /* Timeline */
     .timeline {
       position: relative;
@@ -927,6 +952,7 @@
         <div class="req-tab" data-tab="pending" onclick="switchTab('pending')">Pending <span class="tab-count">0</span></div>
         <div class="req-tab" data-tab="inprogress" onclick="switchTab('inprogress')">In Progress <span class="tab-count">0</span></div>
         <div class="req-tab" data-tab="completed" onclick="switchTab('completed')">Completed <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="approval" onclick="switchTab('approval')" id="approvalTab" hidden><span class="appr-dot" aria-hidden="true"></span>Awaiting my approval <span class="tab-count" id="approvalCount">0</span></div>
       </div>
 
       <!-- Requests Table -->
@@ -980,6 +1006,9 @@
     </div>
     <div class="sp-body">
 
+      <!-- Answers, attachments and approvals (catalog requests) -->
+      <div id="lc-details"></div>
+
       <!-- Timeline -->
       <div class="sp-section-label">Request Timeline</div>
       <div class="timeline" id="sp-timeline">
@@ -1030,6 +1059,7 @@
 
 <script src="js/main.js"></script>
 <script src="js/data.js"></script>
+<script src="js/form-renderer.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════════
 // DATA
@@ -1150,7 +1180,7 @@ function filterTable() {
   const sortByVal = document.getElementById('sortBy').value;
 
   let filtered = requests.filter(r => {
-    const matchTab = activeTab === 'all' || r.status === activeTab;
+    const matchTab = activeTab === 'all' || (activeTab === 'approval' ? !!r.awaitingMe : r.status === activeTab);
     const matchQ   = !q || r.id.toLowerCase().includes(q) || r.service.toLowerCase().includes(q);
     const matchS   = !s || r.status === s;
     const matchD   = !d || r.cat === d;
@@ -1538,6 +1568,22 @@ lucide.createIcons();
       } catch (e) { console.warn('queue', queues[i], e); }
     }
 
+    // Requests waiting for my approval (any service, any step).
+    var waiting = [];
+    try { waiting = (await LC.get('/api/approvals')).approvals || []; } catch (e) { console.warn('approvals', e); }
+    var waitRefs = {};
+    waiting.forEach(function (w) { waitRefs[w.ref] = w; });
+    var missing = waiting.filter(function (w) { return !collected.some(function (c) { return c.id === w.ref; }); });
+    for (var j = 0; j < missing.length; j++) {
+      try { collected.push(mapCard(await LC.get('/api/requests/' + encodeURIComponent(missing[j].ref)))); } catch (e) { console.warn('approval', missing[j].ref, e); }
+    }
+    collected.forEach(function (c) { c.awaitingMe = !!waitRefs[c.id]; c.awaitingStep = waitRefs[c.id] && waitRefs[c.id].step; });
+    var tab = document.getElementById('approvalTab');
+    if (tab) {
+      tab.hidden = !(waiting.length || can('requests.approve'));
+      document.getElementById('approvalCount').textContent = waiting.length;
+    }
+
     // Backend rows replace anything shown so far, except Supabase rows the
     // backend doesn't know about.
     var known = {}; collected.forEach(function (c) { known[c.id] = 1; });
@@ -1545,7 +1591,7 @@ lucide.createIcons();
     requests.length = 0;
     Array.prototype.push.apply(requests, collected.concat(others));
     updateCounters();
-    renderTable(requests);
+    if (typeof filterTable === 'function') filterTable(); else renderTable(requests);
     var badge = document.getElementById('lc-live-badge');
     if (badge) badge.style.display = 'inline-flex';
   }
@@ -1558,9 +1604,7 @@ lucide.createIcons();
     var s = jc.status, q = jc.queue, a = [];
     var me = (window.LCAccess && LCAccess.user && LCAccess.user.id) || (LC.claims() || {}).sub;
     var can = function (k) { return LC.can(k); };
-    if (can('requests.approve') && s === 'pending_approval' && jc.requester_id !== me) {
-      a.push(['Approve', 'approve', { decision: 'approve' }], ['Reject', 'approve', { decision: 'reject' }, true]);
-    }
+    // Approval decisions: see renderDetails (driven by can_approve).
     if (can('requests.review') && q === 'lgh_it_review' && s === 'under_review') {
       a.push(['Forward to ZTE', 'forward', {}], ['Reject', 'reject', {}, true]);
     }
@@ -1582,8 +1626,6 @@ lucide.createIcons();
         body = { rating: rating, comment: prompt('Any comment? (optional)') || '' };
       } else if (['forward', 'reject', 'complete'].indexOf(endpoint) > -1) {
         body = Object.assign({ note: prompt('Add a note (optional):') || '' }, body);
-      } else if (endpoint === 'approve' && danger) {
-        body = Object.assign({ comment: prompt('Reason (optional):') || '' }, body);
       }
       await LC.post('/api/requests/' + ref + '/' + endpoint, body);
       await load();
@@ -1615,12 +1657,161 @@ lucide.createIcons();
     anchor.parentNode.insertBefore(bar, anchor);
   }
 
-  // Wrap the page's openPanel so actions appear after it renders.
-  var _openPanel = window.openPanel;
-  window.openPanel = function (id) { _openPanel(id); injectActions(id); };
+  // --- Answers, attachments and the approval chain ---
+  function esc(v) { return escHtml(v); }
+  function fmtSize(n) { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 
-  if (document.readyState !== 'loading') load();
-  else document.addEventListener('DOMContentLoaded', load);
+  async function openFile(ref, att, view) {
+    var win = view ? window.open('', '_blank') : null; // open first so pop-up blockers allow it
+    try {
+      var blob = await LC.fetchFile(ref, att.id);
+      var url = URL.createObjectURL(blob);
+      if (win) { win.location.href = url; }
+      else {
+        var a = document.createElement('a');
+        a.href = url; a.download = att.name || 'file';
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    } catch (e) {
+      if (win) win.close();
+      if (window.showToast) showToast('Download failed', e.message || '', 'error'); else alert(e.message);
+    }
+  }
+
+  function fileList(jc, atts, holder) {
+    holder.innerHTML = '';
+    var list = document.createElement('div');
+    list.className = 'lc-files';
+    if (!atts.length) { holder.textContent = 'No files'; return; }
+    atts.forEach(function (att) {
+      var row = document.createElement('div');
+      row.className = 'lc-file';
+      var viewable = /^image\//.test(att.content_type || '') || att.content_type === 'application/pdf';
+      row.innerHTML = '<span aria-hidden="true">📄</span><span class="n">' + esc(att.name) + '</span><span class="s">' + esc(fmtSize(att.size)) + '</span>';
+      if (viewable) {
+        var v = document.createElement('button'); v.type = 'button'; v.textContent = 'View';
+        v.setAttribute('aria-label', 'View ' + att.name);
+        v.onclick = function () { openFile(jc.ref, att, true); };
+        row.appendChild(v);
+      }
+      var d = document.createElement('button'); d.type = 'button'; d.textContent = 'Download';
+      d.setAttribute('aria-label', 'Download ' + att.name);
+      d.onclick = function () { openFile(jc.ref, att, false); };
+      row.appendChild(d);
+      list.appendChild(row);
+    });
+    holder.appendChild(list);
+  }
+
+  var STEP_LABEL = { waiting: 'Waiting', pending: 'Waiting for a decision', approved: 'Approved', rejected: 'Rejected' };
+  var STEP_ICON = { waiting: '·', pending: '…', approved: '✓', rejected: '✕' };
+
+  function renderDetails(jc) {
+    var box = document.getElementById('lc-details');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!jc) return;
+    var me = (window.LCAccess && LCAccess.user && LCAccess.user.id) || '';
+
+    // Decision box for the person whose step is waiting.
+    if (jc.can_approve && jc.status === 'pending_approval') {
+      var step = (jc.approvals || [])[jc.approval_step || 0];
+      var dec = document.createElement('div');
+      dec.className = 'lc-decide';
+      dec.innerHTML = '<h4>Your decision' + (step ? ': ' + esc(step.name) : '') + '</h4>' +
+        '<label for="lcDecComment" style="font-size:12px;color:var(--text-secondary)">Comment (required to reject or ask for more information)</label>' +
+        '<textarea id="lcDecComment" maxlength="1000"></textarea>' +
+        '<div class="row"><button type="button" class="btn btn-primary btn-sm" data-d="approve">Approve</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-d="more_info">Ask for more info</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" data-d="reject">Reject</button></div><div class="err" role="alert"></div>';
+      dec.querySelectorAll('button[data-d]').forEach(function (b) {
+        b.onclick = async function () {
+          var d = b.dataset.d, c = dec.querySelector('textarea').value.trim(), err = dec.querySelector('.err');
+          if (d !== 'approve' && !c) { err.textContent = d === 'reject' ? 'Say why you are rejecting it.' : 'Say what information you need.'; dec.querySelector('textarea').focus(); return; }
+          dec.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+          try {
+            await LC.post('/api/requests/' + encodeURIComponent(jc.ref) + '/approve', { decision: d, comment: c });
+            if (window.showToast) showToast({ approve: 'Approved', reject: 'Rejected', more_info: 'Asked for more information' }[d], jc.ref, 'success');
+            await load();
+            openPanel(jc.ref);
+          } catch (e) {
+            err.textContent = e.message || 'That didn’t work.';
+            dec.querySelectorAll('button').forEach(function (x) { x.disabled = false; });
+          }
+        };
+      });
+      box.appendChild(dec);
+    }
+
+    // Approval chain.
+    if ((jc.approvals || []).length) {
+      var lab = document.createElement('div');
+      lab.className = 'sp-section-label';
+      lab.textContent = 'Approvals';
+      box.appendChild(lab);
+      var steps = document.createElement('div');
+      steps.className = 'lc-steps';
+      steps.innerHTML = jc.approvals.map(function (a, i) {
+        var st = a.status || 'waiting';
+        var who = a.approver === 'line_manager' ? 'Line manager' : a.approver === 'role' ? 'Role: ' + (a.role_id || '').replace(/_/g, ' ') : (a.user_email || 'Named approver');
+        var meta = STEP_LABEL[st] || st;
+        if (a.by_name) meta += ' by ' + a.by_name;
+        if (a.at) meta += ' · ' + fmtTime(a.at);
+        else meta += ' · ' + who;
+        return '<div class="lc-step ' + esc(st) + '"><div class="dot" aria-hidden="true">' + (STEP_ICON[st] || (i + 1)) + '</div><div>' +
+          '<div class="t">' + esc(a.name) + '</div><div class="m">' + esc(meta) + '</div>' +
+          (a.comment ? '<div class="c">' + esc(a.comment) + '</div>' : '') + '</div></div>';
+      }).join('');
+      box.appendChild(steps);
+    }
+
+    // Answers, with files as download buttons.
+    if ((jc.answers || []).length && window.LCForm) {
+      var al = document.createElement('div');
+      al.className = 'sp-section-label';
+      al.style.marginTop = 'var(--space-4)';
+      al.textContent = jc.requester_id === me ? 'Your answers' : 'Answers';
+      box.appendChild(al);
+      var ans = document.createElement('div');
+      ans.style.marginBottom = 'var(--space-5)';
+      box.appendChild(ans);
+      var used = {};
+      LCForm.summary(ans, jc.answers, {
+        fileLinks: function (a, holder) {
+          var atts = (jc.attachments || []).filter(function (x) { return x.field === a.key; });
+          atts.forEach(function (x) { used[x.id] = 1; });
+          fileList(jc, atts, holder);
+        },
+      });
+      var extra = (jc.attachments || []).filter(function (x) { return !used[x.id]; });
+      if (extra.length) { var h = document.createElement('div'); ans.appendChild(h); fileList(jc, extra, h); }
+    }
+  }
+
+  // Wrap the page's openPanel: actions, then details (fresh from the server,
+  // which also says whether this person can decide the waiting step).
+  var _openPanel = window.openPanel;
+  window.openPanel = function (id) {
+    _openPanel(id);
+    injectActions(id);
+    var row = requests.find(function (r) { return r.id === id; });
+    renderDetails(row && row._raw);
+    if (!row || !row._raw) return;
+    LC.get('/api/requests/' + encodeURIComponent(id)).then(function (jc) {
+      row._raw = jc;
+      var panelId = document.getElementById('sp-id');
+      if (panelId && panelId.textContent === id) renderDetails(jc);
+    }).catch(function () {});
+  };
+
+  async function boot() {
+    await load();
+    var ref = new URLSearchParams(location.search).get('ref');
+    if (ref && requests.some(function (r) { return r.id === ref; })) openPanel(ref);
+  }
+  if (document.readyState !== 'loading') boot();
+  else document.addEventListener('DOMContentLoaded', boot);
 })();
 </script>
 <script src="js/bot.js"></script>

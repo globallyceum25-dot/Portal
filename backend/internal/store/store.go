@@ -57,8 +57,28 @@ type Store interface {
 
 	// Service catalog (spec §3.1). "lgh" services are group-wide and visible to
 	// every tenant; others are scoped to their own tenant.
+	// ListServices returns services of every status; "" lists all companies.
 	ListServices(ctx context.Context, tenantID string) ([]models.Service, error)
 	GetService(ctx context.Context, id string) (*models.Service, error)
+	CreateService(ctx context.Context, s *models.Service) error // ErrConflict if the ID exists
+	UpdateService(ctx context.Context, s *models.Service) error
+	DeleteService(ctx context.Context, id string) error
+
+	// Catalog categories and versioned request forms.
+	ListCategories(ctx context.Context) ([]models.Category, error)
+	UpsertCategory(ctx context.Context, c *models.Category) error
+	DeleteCategory(ctx context.Context, id string) error
+	GetForm(ctx context.Context, serviceID string, version int) (*models.ServiceForm, error)
+	ListForms(ctx context.Context, serviceID string) ([]models.ServiceForm, error)
+	SaveForm(ctx context.Context, f *models.ServiceForm) error // insert or replace (serviceID, version)
+
+	// Request attachments: upload metadata, and file bytes for the built-in
+	// blob store (used when no external object storage is configured).
+	CreateUpload(ctx context.Context, u *models.Upload) error
+	GetUpload(ctx context.Context, id string) (*models.Upload, error)
+	UpdateUpload(ctx context.Context, u *models.Upload) error
+	PutBlob(ctx context.Context, key, contentType string, data []byte) error
+	GetBlob(ctx context.Context, key string) ([]byte, string, error)
 
 	// Job Cards (spec §3.2). CreateJobCard assigns the reference number.
 	CreateJobCard(ctx context.Context, j *models.JobCard) (*models.JobCard, error)

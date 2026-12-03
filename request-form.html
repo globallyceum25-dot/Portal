@@ -219,6 +219,29 @@
     }
 
     /* Review Card Glass Redesign */
+    /* ---- dynamic (catalog) request form ---- */
+    .dyn-head { display:flex; gap:14px; align-items:flex-start; margin-bottom:var(--space-6); }
+    .dyn-icon { width:52px; height:52px; border-radius:14px; display:grid; place-items:center; font-size:26px; background:var(--primary-50); flex-shrink:0; }
+    .dyn-head h2 { font-size:20px; font-weight:800; color:var(--text-primary); line-height:1.25; }
+    .dyn-head p { font-size:13.5px; color:var(--text-secondary); margin-top:4px; line-height:1.5; }
+    .dyn-meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .dyn-chip { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:var(--text-secondary); background:var(--bg-tertiary); padding:4px 10px; border-radius:99px; }
+    .dyn-chip.appr { color:#B45309; background:rgba(245,158,11,.14); }
+    .dyn-note { font-size:12px; color:var(--text-tertiary); margin-top:6px; }
+    .dyn-priority { max-width:320px; margin-bottom:18px; }
+    .dyn-review-pri { display:flex; gap:10px; align-items:center; margin-bottom:14px; font-size:13px; color:var(--text-secondary); }
+    .dyn-review-pri b { color:var(--text-primary); }
+    .dyn-state { text-align:center; padding:28px 12px; }
+    .dyn-state .big { font-size:36px; margin-bottom:8px; }
+    .dyn-state h2 { font-size:19px; font-weight:800; color:var(--text-primary); margin-bottom:6px; }
+    .dyn-state p { font-size:13.5px; color:var(--text-secondary); margin-bottom:16px; }
+    @media (max-width:640px) {
+      .dyn-head { flex-direction:column; }
+      .card-body { padding:var(--space-5) !important; }
+      .form-navigation { gap:8px; }
+      .form-navigation .btn { flex:1; justify-content:center; }
+    }
+
     .review-card {
       background: var(--surface-raised);
       border: 1px solid var(--border-strong);
@@ -497,6 +520,8 @@
       <div class="card card-glass" style="max-width: 800px; margin: 0 auto">
         <div class="card-body" style="padding: var(--space-8)">
           
+          <div id="dynRequest" hidden aria-live="polite"></div>
+
           <form id="requestForm" onsubmit="event.preventDefault()">
 
             <!-- ================= STEP 1: Request Details ================= -->
@@ -669,6 +694,228 @@
 <!-- ========= SCRIPTS ========= -->
 <script src="js/main.js"></script>
 <script src="js/data.js"></script>
+<script src="js/form-renderer.js"></script>
+
+<!-- ========= CATALOG-DRIVEN REQUEST FORM =========
+     With a backend session, ?service=<id> loads that service's own form
+     from GET /api/catalog/services/<id> and renders it with js/form-renderer.js.
+     Without one (Supabase-only mode) the generic form above is used. -->
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var svcId = params.get('service') || '';
+  if (!window.LC || !LC.token() || !svcId) return;
+  window.LC_DYNAMIC = true;
+
+  // Links from before the catalog module.
+  var OLD = { 'it-ticket': 'it-support', password: 'password-reset', asset: 'it-asset', software: 'software-install',
+    vpn: 'vpn-access', 'b-card': 'bcard', facility: 'maintenance', 'email-setup': 'email-account' };
+  if (svcId === 'hr' || svcId === 'admin') { location.replace('service-catalog.html#' + svcId); return; }
+  svcId = OLD[svcId] || svcId;
+
+  var box, form = null, offering = null, step = 1, busy = false;
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function duration(h) {
+    h = Number(h) || 0;
+    if (h <= 0) return '';
+    if (h < 24) return h + ' hour' + (h === 1 ? '' : 's');
+    var d = Math.round(h / 24 * 10) / 10;
+    return d + ' day' + (d === 1 ? '' : 's');
+  }
+  function toast(t, m, type) { if (window.showToast) showToast(t, m || '', type || 'success'); }
+  function fmtDate(s) {
+    var d = new Date(s + (s.length === 10 ? 'T00:00:00' : ''));
+    return isNaN(d) ? s : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      (s.length > 10 ? ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+
+  function setIndicator(n) {
+    document.querySelectorAll('.step-dot-wrap').forEach(function (el, i) {
+      el.classList.toggle('active', i + 1 === n);
+      el.classList.toggle('completed', i + 1 < n);
+    });
+    var fill = document.getElementById('stepsLineFill');
+    if (fill) fill.style.width = n === 2 ? '100%' : '0%';
+  }
+
+  function state(icon, title, text, actions) {
+    box.innerHTML = '<div class="dyn-state"><div class="big">' + icon + '</div><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>' + (actions || '') + '</div>';
+    var steps = document.querySelector('.steps-container');
+    if (steps) steps.style.display = 'none';
+  }
+
+  // Readable answers for the review step (the server makes the stored copy).
+  function preview() {
+    var vals = form.values(), files = form.files(), out = [];
+    offering.form.fields.forEach(function (f) {
+      if (!(f.key in vals)) return;
+      var v = vals[f.key], d = '';
+      var opt = function (x) { var o = (f.options || []).find(function (o) { return o.value === x; }); return o ? o.label : x; };
+      switch (f.type) {
+        case 'select': case 'radio': d = opt(v); break;
+        case 'multiselect': case 'checkboxes': d = v.map(opt).join(', '); break;
+        case 'checkbox': d = v ? 'Yes' : 'No'; break;
+        case 'date': case 'datetime': d = fmtDate(v); break;
+        case 'date_range': {
+          var n = Math.round((new Date(v.to) - new Date(v.from)) / 86400000) + 1;
+          d = fmtDate(v.from) + ' – ' + fmtDate(v.to) + ' (' + n + ' day' + (n === 1 ? '' : 's') + ')'; break;
+        }
+        case 'currency': d = (f.currency || 'LKR') + ' ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); break;
+        case 'file': d = (files[f.key] || []).map(function (x) { return x.name; }).join(', '); break;
+        default: d = String(v);
+      }
+      out.push({ key: f.key, label: f.label, type: f.type === 'file' ? 'text' : f.type, display: d });
+    });
+    return out;
+  }
+
+  function priorityLabel(v) {
+    return { Low: '🟢 Low', Normal: '🟡 Normal', High: '🟠 High', Critical: '🔴 Critical' }[v] || v;
+  }
+
+  function show(n) {
+    step = n;
+    setIndicator(n);
+    document.getElementById('dynStep1').hidden = n !== 1;
+    document.getElementById('dynStep2').hidden = n !== 2;
+    document.getElementById('dynBack').style.visibility = n === 1 ? 'hidden' : 'visible';
+    document.getElementById('dynNext').style.display = n === 1 ? '' : 'none';
+    document.getElementById('dynSubmit').style.display = n === 2 ? '' : 'none';
+    if (n === 2) {
+      document.getElementById('dynReviewPri').innerHTML = 'Priority: <b>' + esc(priorityLabel(document.getElementById('dynPriority').value)) + '</b>';
+      LCForm.summary(document.getElementById('dynReview'), preview());
+    }
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function next() {
+    var errs = form.validate();
+    if (errs.length) {
+      form.focusFirstError();
+      toast('Check your answers', errs.length === 1 ? 'One question needs attention.' : errs.length + ' questions need attention.', 'error');
+      return;
+    }
+    show(2);
+  }
+
+  async function submit() {
+    if (busy) return;
+    busy = true;
+    var btn = document.getElementById('dynSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
+    try {
+      var jc = await LC.post('/api/requests', {
+        service_id: offering.service.id,
+        priority: document.getElementById('dynPriority').value,
+        answers: form.values(),
+      });
+      state('✅', 'Request ' + jc.ref + ' submitted',
+        jc.status === 'pending_approval' && jc.approvals && jc.approvals.length
+          ? 'It’s waiting for approval: ' + jc.approvals[0].name + '. You can follow it in My Requests.'
+          : 'The ' + (offering.service.department || 'responsible') + ' team has it. You can follow it in My Requests.',
+        '<a class="btn btn-primary" href="request-tracking.html?ref=' + encodeURIComponent(jc.ref) + '">Open my request</a>');
+      toast('Request submitted', 'Reference ' + jc.ref, 'success');
+      setTimeout(function () { location.href = 'request-tracking.html?ref=' + encodeURIComponent(jc.ref); }, 2200);
+    } catch (err) {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = 'Submit request';
+      if (err.fields && err.fields.length) {
+        show(1);
+        form.setErrors(err.fields);
+        setTimeout(function () { form.focusFirstError(); }, 250);
+        toast('Check your answers', err.message || 'Some answers need attention.', 'error');
+      } else if (err.status === 404) {
+        state('🔒', 'This service isn’t available to you', 'It may have been retired, or it isn’t offered to your company or department.',
+          '<a class="btn btn-primary" href="service-catalog.html">Back to the catalog</a>');
+      } else {
+        toast('Not submitted', err.message || 'Please try again.', 'error');
+      }
+    }
+  }
+
+  function build(o) {
+    offering = o;
+    var s = o.service;
+    document.title = s.name + ' — Lyceum Connect';
+    var title = document.querySelector('.page-title');
+    if (title) title.textContent = 'New request';
+    var crumb = document.querySelector('.breadcrumb-current');
+    if (crumb) crumb.textContent = s.name;
+    var meta = '';
+    if (s.sla_hours) meta += '<span class="dyn-chip">⏱ Resolution target: ' + esc(duration(s.sla_hours)) + '</span>';
+    if (s.response_hours) meta += '<span class="dyn-chip">💬 First response: ' + esc(duration(s.response_hours)) + '</span>';
+    if (s.department) meta += '<span class="dyn-chip">🏷 Handled by ' + esc(s.department) + '</span>';
+    var steps = (o.approval_steps || []);
+    var conditional = (s.approvals || []).some(function (a) { return a.when; });
+    var appr = steps.length ? '<div class="dyn-meta"><span class="dyn-chip appr">✔ Approval: ' + steps.map(esc).join(' → ') + '</span></div>' +
+      (conditional ? '<div class="dyn-note">Some approval steps only apply depending on your answers.</div>' : '') : '';
+    box.innerHTML =
+      '<div class="dyn-head"><div class="dyn-icon" aria-hidden="true">' + esc(s.icon || '📝') + '</div><div>' +
+        '<h2>' + esc(s.name) + '</h2>' + (s.summary ? '<p>' + esc(s.summary) + '</p>' : '') +
+        (meta ? '<div class="dyn-meta">' + meta + '</div>' : '') + appr +
+      '</div></div>' +
+      '<div id="dynStep1">' +
+        '<div class="form-group dyn-priority"><label class="form-label" for="dynPriority">Priority</label>' +
+          '<select class="form-control form-select" id="dynPriority">' +
+            '<option value="Low">🟢 Low — can wait</option><option value="Normal" selected>🟡 Normal</option>' +
+            '<option value="High">🟠 High — affects my work</option><option value="Critical">🔴 Critical — work has stopped</option>' +
+          '</select></div>' +
+        '<div id="dynForm"></div>' +
+      '</div>' +
+      '<div id="dynStep2" hidden><h3 class="section-title" style="font-size:17px;margin-bottom:6px">Check and submit</h3>' +
+        '<p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">Make sure everything is right. You can go back to change an answer.</p>' +
+        '<div class="dyn-review-pri" id="dynReviewPri"></div><div id="dynReview"></div></div>' +
+      '<div class="form-navigation">' +
+        '<button class="btn btn-secondary" type="button" id="dynBack" style="visibility:hidden">Back</button>' +
+        '<button class="btn btn-primary" type="button" id="dynNext">Continue</button>' +
+        '<button class="btn btn-success" type="button" id="dynSubmit" style="display:none">Submit request</button>' +
+      '</div>';
+    form = LCForm.render(document.getElementById('dynForm'), o.form.fields || [], {
+      upload: function (f, file) { return LC.upload(s.id, f.key, file); },
+    });
+    document.getElementById('dynNext').onclick = next;
+    document.getElementById('dynBack').onclick = function () { show(1); };
+    document.getElementById('dynSubmit').onclick = submit;
+    window.goToStep = function (n) { if (n === 1) show(1); else if (n === 2 && step === 1) next(); };
+    show(1);
+    window.scrollTo(0, 0);
+  }
+
+  function start() {
+    box = document.getElementById('dynRequest');
+    var legacy = document.getElementById('requestForm');
+    if (legacy) legacy.style.display = 'none';
+    box.hidden = false;
+    box.innerHTML = '<div class="dyn-state"><p>Loading the form…</p></div>';
+    LC.access().then(function (m) {
+      if (!m) {
+        state('⚠️', 'Can’t reach the portal service', 'Your request can’t be submitted right now. Please try again in a moment.',
+          '<button class="btn btn-primary" type="button" onclick="location.reload()">Try again</button>');
+        return;
+      }
+      return LC.get('/api/catalog/services/' + encodeURIComponent(svcId)).then(build, function (err) {
+        if (err.status === 404) {
+          state('🔒', 'This service isn’t available to you', 'It may have been retired, or it isn’t offered to your company or department.',
+            '<a class="btn btn-primary" href="service-catalog.html">Back to the catalog</a>');
+        } else {
+          state('⚠️', 'Couldn’t load the form', err.message || 'Please try again.',
+            '<button class="btn btn-primary" type="button" onclick="location.reload()">Try again</button>');
+        }
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
 <script>
   let currentStep = 1;
   let selectedService = '';
@@ -904,6 +1151,7 @@
 
   // Pre-load logic based on URL params
   document.addEventListener('DOMContentLoaded', () => {
+    if (window.LC_DYNAMIC) return; // catalog-driven form (see script below)
     const params = new URLSearchParams(window.location.search);
     const serviceType = params.get('service');
 

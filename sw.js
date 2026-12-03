@@ -9,7 +9,7 @@
    ============================================================ */
 'use strict';
 
-var VERSION = 'lc-pwa-v6';
+var VERSION = 'lc-pwa-v11';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 
@@ -17,7 +17,7 @@ var RUNTIME = VERSION + '-runtime';
 var PRECACHE = [
   '/index.html', '/login.html', '/offline.html',
   '/css/styles.css',
-  '/js/auth.js', '/js/api.js', '/js/main.js', '/js/data.js',
+  '/js/auth.js', '/js/api.js', '/js/main.js', '/js/data.js', '/js/form-renderer.js',
   '/assets/logo.png', '/assets/icon-192.png', '/assets/icon-512.png',
   '/manifest.webmanifest'
 ];

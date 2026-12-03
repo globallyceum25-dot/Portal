@@ -30,7 +30,44 @@
     if (!onAccess && !onLogin) location.href = 'access.html';
   }
 
-  async function req(method, path, body) {
+  // A Supabase sign-in proves who someone is; the backend decides what they
+  // may do. When a page has a Supabase session but no (or an expired)
+  // backend session, exchange the Supabase token for one, quietly. One
+  // exchange at a time per page.
+  var renewing = null;
+  function renewFromSupabase() {
+    if (renewing) return renewing;
+    renewing = (async function () {
+      try {
+        var sb = window.LCSupabaseReady ? await window.LCSupabaseReady : null;
+        if (!sb) return false;
+        var s = (await sb.auth.getSession()).data.session;
+        if (!s || !s.access_token) return false;
+        var r = await fetch(BASE + '/api/auth/supabase', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token: s.access_token }),
+        });
+        if (!r.ok) return false;
+        var d = await r.json();
+        if (!d || !d.token) return false;
+        localStorage.setItem('lc-token', d.token);
+        localStorage.setItem('lc-auth-session', 'true');
+        mePromise = null;
+        return true;
+      } catch (e) { return false; }
+    })();
+    renewing.then(function () { renewing = null; });
+    return renewing;
+  }
+
+  async function hasSupabaseSession() {
+    try {
+      var sb = window.LCSupabaseReady ? await window.LCSupabaseReady : null;
+      return !!(sb && (await sb.auth.getSession()).data.session);
+    } catch (e) { return false; }
+  }
+
+  async function req(method, path, body, retried) {
     var res = await fetch(BASE + path, {
       method: method,
       headers: Object.assign(
@@ -42,9 +79,14 @@
     var data = {};
     try { data = await res.json(); } catch (e) {}
     if (res.status === 401) {
+      // Expired or unknown backend session: renew it from the Supabase
+      // sign-in if there is one, and retry once.
       localStorage.removeItem('lc-token');
-      localStorage.removeItem('lc-auth-session');
-      if (!onLogin) location.href = 'login.html';
+      if (!retried && !onLogin && await renewFromSupabase()) return req(method, path, body, true);
+      if (!(await hasSupabaseSession())) {
+        localStorage.removeItem('lc-auth-session');
+        if (!onLogin) location.href = 'login.html';
+      }
       throw new Error('unauthorized');
     }
     if (res.status === 403 && data && typeof data.code === 'string' && data.code.indexOf('account_') === 0) {
@@ -55,6 +97,7 @@
       err.status = res.status;
       err.code = data && data.code;
       err.permission = data && data.permission;
+      err.fields = data && data.fields; // per-question errors from form validation
       throw err;
     }
     return data;
@@ -105,6 +148,41 @@
       return storeSession(await req('POST', '/api/auth/supabase', { access_token: accessToken }));
     },
 
+    // Upload one file for a file question on a service's form (multipart,
+    // not JSON). Resolves {id, name, size, content_type}.
+    upload: async function (serviceId, fieldKey, file) {
+      var fd = new FormData();
+      fd.append('service_id', serviceId);
+      fd.append('field', fieldKey);
+      fd.append('file', file, file.name);
+      var res = await fetch(BASE + '/api/uploads', {
+        method: 'POST',
+        headers: token() ? { Authorization: 'Bearer ' + token() } : {},
+        body: fd,
+      });
+      var data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (res.status === 401) { LC.clear(); if (!onLogin) location.href = 'login.html'; throw new Error('unauthorized'); }
+      if (!res.ok) {
+        var err = new Error((data && (data.error || data.message)) || 'Upload failed (' + res.status + ')');
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    },
+    // Fetch a request attachment (needs the bearer token, so not a plain link).
+    fetchFile: async function (ref, id) {
+      var res = await fetch(BASE + '/api/requests/' + encodeURIComponent(ref) + '/files/' + encodeURIComponent(id), {
+        headers: token() ? { Authorization: 'Bearer ' + token() } : {},
+      });
+      if (!res.ok) {
+        var data = {};
+        try { data = await res.json(); } catch (e) {}
+        throw new Error((data && data.error) || 'Couldn’t download the file (' + res.status + ')');
+      }
+      return res.blob();
+    },
+
     // Backend health: { ok, devAuth } (ok=false when unreachable).
     status: async function () {
       try {
@@ -148,6 +226,7 @@
 
   // ---- Page gate ---------------------------------------------------------------
   var ADMIN_KEYS = 'users.view,roles.view,audit.view,companies.create';
+  var CATALOG_ADMIN_KEYS = 'service_catalog.create,service_catalog.update';
 
   // What each page needs. Pages not listed are open to every active account.
   var PAGE_NEEDS = {
@@ -162,6 +241,7 @@
     'meeting-transcription.html': 'meetings.view,meetings.create',
     'tasks.html': 'tasks.view',
     'access-admin.html': ADMIN_KEYS,
+    'catalog-admin.html': CATALOG_ADMIN_KEYS,
   };
   LC.pageNeeds = PAGE_NEEDS;
 
@@ -190,7 +270,7 @@
 
   function blockPage() {
     var need = PAGE_NEEDS[page];
-    if (!need || page === 'access-admin.html' || LC.canAny(need)) return;
+    if (!need || page === 'access-admin.html' || page === 'catalog-admin.html' || LC.canAny(need)) return;
     var main = document.querySelector('main.page-content, main');
     if (!main) return;
     main.innerHTML = '<div style="max-width:520px;margin:48px auto;text-align:center;padding:32px;border:1px solid var(--border);' +
@@ -222,21 +302,30 @@
   }
 
   function addAdminNav() {
-    if (!LC.canAny(ADMIN_KEYS)) return;
+    var links = [];
+    if (LC.canAny(ADMIN_KEYS)) links.push({ href: 'access-admin.html', label: 'Access Control',
+      icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>' });
+    if (LC.canAny(CATALOG_ADMIN_KEYS)) links.push({ href: 'catalog-admin.html', label: 'Service Catalog',
+      icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/>' });
+    if (!links.length) return;
     var nav = document.querySelector('.sidebar-nav');
     if (!nav || nav.querySelector('[data-admin-nav]')) return;
     var label = document.createElement('div');
     label.className = 'sidebar-section-label';
     label.setAttribute('data-admin-nav', '');
     label.textContent = 'Administration';
-    var a = document.createElement('a');
-    a.href = 'access-admin.html';
-    a.className = 'nav-item' + (/^access-admin(\.html)?$/.test(page) ? ' active' : '');
-    a.setAttribute('data-admin-nav', '');
-    a.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span class="nav-item-text">Access Control</span>';
     nav.appendChild(label);
-    nav.appendChild(a);
+    links.forEach(function (l) {
+      var a = document.createElement('a');
+      a.href = l.href;
+      a.className = 'nav-item' + (page === l.href || page + '.html' === l.href ? ' active' : '');
+      a.setAttribute('data-admin-nav', '');
+      a.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        l.icon + '</svg><span class="nav-item-text">' + l.label + '</span>';
+      nav.appendChild(a);
+    });
   }
+
 
   function ready(fn) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
@@ -248,7 +337,7 @@
     return LC.me().then(function (m) { return m && m.status === 'active' ? m : null; }, function () { return null; });
   };
 
-  if (token() && !onLogin) {
+  function startGate() {
     document.documentElement.classList.add('lc-perm-loading');
     LC.me().then(function (m) {
       if (!m) return;
@@ -262,5 +351,26 @@
       // Backend unreachable: show the page as it is.
       document.documentElement.classList.remove('lc-perm-loading');
     });
+  }
+
+  if (!onLogin) {
+    if (token()) {
+      sessionStorage.removeItem('lc-renewed');
+      startGate();
+    } else {
+      // Signed in with Supabase only (e.g. the backend was down at sign-in):
+      // get a backend session now so permissions and admin pages apply.
+      // Page scripts chose their mode at load, so reload once to start them
+      // with the session (guarded against loops).
+      renewFromSupabase().then(function (ok) {
+        if (!ok) return;
+        if (sessionStorage.getItem('lc-renewed') !== location.pathname) {
+          sessionStorage.setItem('lc-renewed', location.pathname);
+          location.reload();
+        } else {
+          startGate();
+        }
+      });
+    }
   }
 })();

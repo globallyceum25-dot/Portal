@@ -9,10 +9,14 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"lyceumconnect/backend/internal/audit"
+	"lyceumconnect/backend/internal/catalog"
+	"lyceumconnect/backend/internal/forms"
 	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/notify"
 	"lyceumconnect/backend/internal/pii"
@@ -22,9 +26,11 @@ import (
 )
 
 // Error carries an HTTP status so handlers can map failures without a switch.
+// Fields lists per-question problems for form validation errors.
 type Error struct {
-	Code int
-	Msg  string
+	Code   int
+	Msg    string
+	Fields forms.Errors
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -35,34 +41,70 @@ func errf(code int, format string, a ...any) *Error {
 type Service struct {
 	store    store.Store
 	notifier *notify.Notifier
+	catalog  *catalog.Service
 }
 
 func New(s store.Store, n *notify.Notifier) *Service {
-	return &Service{store: s, notifier: n}
+	return &Service{store: s, notifier: n, catalog: catalog.New(s)}
 }
 
 // SubmitInput is the payload from request-form.html.
 type SubmitInput struct {
 	ServiceID string
 	Priority  string
-	Fields    map[string]string
+	// Answers are the form answers keyed by field key (strings, numbers,
+	// booleans, lists, {from,to} for date ranges, upload IDs for files).
+	Answers map[string]any
+	// Fields is the older flat text form; used only when Answers is empty.
+	Fields map[string]string
 }
 
-// Submit creates a Job Card, runs it through the Routing Engine, applies any
-// approval hold, and notifies (spec §3.1–3.4).
+// Submit validates the answers against the service's published form,
+// creates the Job Card, starts its approval chain (or routes it straight to
+// the fulfilling queue), attaches uploaded files and notifies
+// (spec §3.1–3.4; ITIL 4 Service Request Management).
 func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInput) (*models.JobCard, error) {
 	svc, err := s.store.GetService(ctx, in.ServiceID)
 	if err != nil {
 		return nil, errf(500, "service lookup failed")
 	}
-	if svc == nil {
-		return nil, errf(404, "unknown service: %s", in.ServiceID)
+	if svc == nil || svc.IsLink() {
+		return nil, errf(404, "this service isn't available to you: %s", in.ServiceID)
+	}
+	if ok, err := s.catalog.CanRequest(ctx, actor, *svc); err != nil {
+		return nil, errf(500, "service lookup failed")
+	} else if !ok {
+		return nil, errf(404, "this service isn't available to you: %s", in.ServiceID)
+	}
+	form, err := s.catalog.PublishedForm(ctx, *svc)
+	if err != nil {
+		return nil, errf(500, "could not load the form")
+	}
+	answers := in.Answers
+	if len(answers) == 0 && len(in.Fields) > 0 {
+		answers = map[string]any{}
+		for k, v := range in.Fields {
+			answers[k] = v
+		}
+		if _, ok := answers["details"]; !ok {
+			answers["details"] = in.Fields["requestDesc"] // older generic form
+		}
+	}
+	now := time.Now().UTC()
+	res, err := forms.Validate(form.Fields, answers, now, s.uploadCheck(ctx, actor, svc.ID))
+	if err != nil {
+		var fe forms.Errors
+		if errors.As(err, &fe) {
+			return nil, &Error{Code: 400, Msg: "please correct the highlighted answers", Fields: fe}
+		}
+		return nil, errf(400, "%v", err)
 	}
 
-	// PII minimisation before persistence (spec §13.1 / PDPA §10).
+	// Searchable text summary, PII-masked (spec §13.1 / PDPA). The full answers
+	// stay on the card for the people handling it.
 	fields := map[string]string{}
-	for k, v := range in.Fields {
-		fields[k] = pii.Mask(v)
+	for _, a := range res.Answers {
+		fields[a.Key] = pii.Mask(a.Display)
 	}
 	priority := in.Priority
 	if priority == "" {
@@ -82,15 +124,26 @@ func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInp
 		HandlingDept:   svc.Department,
 		Priority:       priority,
 		Fields:         fields,
+		FormVersion:    form.Version,
+		Answers:        res.Answers,
 		Queue:          plan.Queue,
 		RoutePath:      plan.Path,
-		SLADeadline:    time.Now().UTC().Add(time.Duration(svc.SLAHours) * time.Hour),
-		Approval:       models.Approval{Required: svc.ApprovalRequired},
+		SLADeadline:    now.Add(time.Duration(svc.SLAHours) * time.Hour),
 	}
-	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusSubmitted, "Request submitted")
 
-	if svc.ApprovalRequired {
-		jc.Log("system", "", models.StatusPendingApproval, "Awaiting HOD approval before routing")
+	// The approval chain: every step whose condition matches the answers.
+	for _, st := range svc.Approvals {
+		if st.When != nil && !forms.Evaluate(st.When, res.Values) {
+			continue
+		}
+		jc.Approvals = append(jc.Approvals, models.ApprovalRun{Name: st.Name, Approver: st.Approver,
+			RoleID: st.RoleID, UserEmail: st.UserEmail, Status: "waiting"})
+	}
+	jc.Approval = models.Approval{Required: len(jc.Approvals) > 0}
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusSubmitted, "Request submitted")
+	if len(jc.Approvals) > 0 {
+		jc.Approvals[0].Status = "pending"
+		jc.Log("system", "", models.StatusPendingApproval, "Waiting for approval: "+jc.Approvals[0].Name)
 	} else {
 		jc.Log("system", "", plan.Status, plan.Reason)
 	}
@@ -99,9 +152,13 @@ func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInp
 	if err != nil {
 		return nil, errf(500, "could not create job card")
 	}
+	if err := s.attach(ctx, created, res.FileIDs); err != nil {
+		return nil, err
+	}
 
 	_ = audit.Record(ctx, s.store, actor.User, "jobcard.created", "jobcard:"+created.Ref, map[string]any{
-		"service": svc.ID, "queue": created.Queue, "route": plan.Path,
+		"service": svc.ID, "form_version": form.Version, "queue": created.Queue, "route": plan.Path,
+		"approval_steps": len(created.Approvals), "attachments": len(created.Attachments),
 	})
 	s.notifier.Notify(ctx, notify.Event{
 		JobRef: created.Ref, Kind: "submitted", Recipient: actor.User.Email, Category: svc.Category,
@@ -110,10 +167,10 @@ func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInp
 
 	// Slack Hub routing extras: send actionable messages to the right channel so
 	// the request can be approved/forwarded straight from Slack (spec §6.2).
-	if svc.ApprovalRequired {
+	if len(created.Approvals) > 0 {
 		s.notifier.Notify(ctx, notify.Event{
 			JobRef: created.Ref, Kind: "approval_needed", Category: svc.Category, Recipient: "#approvals",
-			Message: fmt.Sprintf("Approval needed for %s (%s), requested by %s.", svc.Name, created.Ref, actor.User.Name),
+			Message: fmt.Sprintf("Approval needed (%s) for %s (%s), requested by %s.", created.Approvals[0].Name, svc.Name, created.Ref, actor.User.Name),
 			Actions: []notify.Action{
 				{Label: "Approve", Action: "approve", Value: created.Ref},
 				{Label: "Reject", Action: "reject-approval", Value: created.Ref},
@@ -132,38 +189,71 @@ func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInp
 	return created, nil
 }
 
-// Approve resolves an HOD approval gate (spec §3.6).
+// Approve records a decision on the current approval step. Approving the last
+// step sends the request on to its fulfilling queue (spec §3.6).
 func (s *Service) Approve(ctx context.Context, actor rbac.Principal, ref, decision, comment string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
-	if !actor.CanOn(rbac.ModRequests, rbac.ActionApprove, requesterSide(jc)) {
-		return nil, errf(403, "you can't approve requests from this department")
+	if jc.Status != models.StatusPendingApproval {
+		return nil, errf(409, "request is not awaiting approval")
 	}
 	if jc.RequesterID == actor.User.ID {
 		return nil, errf(403, "you can't approve your own request")
 	}
-	if !jc.Approval.Required || jc.Status != models.StatusPendingApproval {
-		return nil, errf(409, "request is not awaiting approval")
+	legacy := len(jc.Approvals) == 0 // made before approval chains: one line-manager gate
+	if legacy {
+		jc.Approvals = []models.ApprovalRun{{Name: "Line manager", Approver: "line_manager", Status: "pending"}}
+		jc.ApprovalAt = 0
 	}
-	jc.Approval.Decision = decision
-	jc.Approval.ByID = actor.User.ID
-	jc.Approval.At = time.Now().UTC()
-	jc.Approval.Comment = comment
-
+	if jc.ApprovalAt < 0 || jc.ApprovalAt >= len(jc.Approvals) {
+		return nil, errf(409, "request has no approval step waiting")
+	}
+	step := &jc.Approvals[jc.ApprovalAt]
+	how, ok := CanApproveStep(actor, jc, *step)
+	if !ok {
+		return nil, errf(403, "you aren't the approver for this step (%s)", step.Name)
+	}
+	comment = strings.TrimSpace(comment)
+	now := time.Now().UTC()
+	jc.Approval.Decision, jc.Approval.ByID, jc.Approval.At, jc.Approval.Comment = decision, actor.User.ID, now, comment
+	who := actor.User.Name
+	if how != "" {
+		who += " (" + how + ")"
+	}
 	switch decision {
 	case "approve":
-		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusUnderReview, "Approved by HOD; entering queue")
+		step.Status, step.ByID, step.ByName, step.At, step.Comment = "approved", actor.User.ID, actor.User.Name, &now, comment
+		if jc.ApprovalAt+1 < len(jc.Approvals) {
+			jc.ApprovalAt++
+			jc.Approvals[jc.ApprovalAt].Status = "pending"
+			jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusPendingApproval,
+				fmt.Sprintf("%s approved by %s; waiting for %s", step.Name, who, jc.Approvals[jc.ApprovalAt].Name))
+		} else {
+			svc, _ := s.store.GetService(ctx, jc.ServiceID)
+			status := models.StatusUnderReview
+			if svc != nil {
+				status = routing.Route(*svc).Status
+			}
+			jc.Log(actor.User.ID, actor.User.PrimaryRole(), status, fmt.Sprintf("%s approved by %s; all approvals complete", step.Name, who))
+		}
 	case "reject":
-		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusRejected, "Rejected by HOD: "+comment)
+		if comment == "" {
+			return nil, errf(400, "give a reason for rejecting")
+		}
+		step.Status, step.ByID, step.ByName, step.At, step.Comment = "rejected", actor.User.ID, actor.User.Name, &now, comment
+		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusRejected, fmt.Sprintf("Rejected at %s by %s: %s", step.Name, who, comment))
 	case "more_info":
-		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusPendingApproval, "More information requested: "+comment)
+		if comment == "" {
+			return nil, errf(400, "say what information is needed")
+		}
+		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusPendingApproval, fmt.Sprintf("%s (%s) asked for more information: %s", who, step.Name, comment))
 	default:
 		return nil, errf(400, "decision must be approve, reject, or more_info")
 	}
 	return s.persist(ctx, actor, jc, "jobcard.approval_"+decision,
-		fmt.Sprintf("Your request %s was %s by approver.", ref, decision))
+		fmt.Sprintf("Your request %s: %s %s.", ref, step.Name, map[string]string{"approve": "approved", "reject": "rejected", "more_info": "needs more information"}[decision]))
 }
 
 // Acknowledge is the assignee picking up the card in their queue (spec §3.4).
@@ -322,8 +412,15 @@ func CanWork(p rbac.Principal, a rbac.Action, jc *models.JobCard) bool {
 func CanView(p rbac.Principal, jc *models.JobCard) bool {
 	t := requesterSide(jc)
 	t.OwnerIDs = []string{jc.RequesterID, jc.AssigneeID}
+	for _, a := range jc.Approvals {
+		t.OwnerIDs = append(t.OwnerIDs, a.ByID) // people who decided a step
+	}
 	if p.CanOn(rbac.ModRequests, rbac.ActionView, t) {
 		return true
 	}
-	return p.CanOn(rbac.ModRequests, rbac.ActionView, handlingSide(jc))
+	if p.CanOn(rbac.ModRequests, rbac.ActionView, handlingSide(jc)) {
+		return true
+	}
+	_, ok := CanApproveCurrent(p, jc)
+	return ok
 }

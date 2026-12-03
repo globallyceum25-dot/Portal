@@ -26,19 +26,6 @@ const (
 	StatusRejected        JobStatus = "rejected"
 )
 
-// Service is a catalog entry. The routing flags live here so routing is
-// configuration-driven, not hard-coded (spec §3.3 "the flag is configurable").
-type Service struct {
-	ID                  string `json:"id"`
-	TenantID            string `json:"tenant_id"` // "lgh" services are group-wide
-	Name                string `json:"name"`
-	Category            string `json:"category"`
-	Department          string `json:"department"`
-	SLAHours            int    `json:"sla_hours"`
-	LGHITReviewRequired bool   `json:"lgh_it_review_required"`
-	ApprovalRequired    bool   `json:"approval_required"`
-}
-
 // StatusEvent is one immutable entry in a Job Card's timeline. Together they are
 // the per-card audit trail surfaced in request-tracking (spec §3.9).
 type StatusEvent struct {
@@ -49,7 +36,8 @@ type StatusEvent struct {
 	Note      string    `json:"note,omitempty"`
 }
 
-// Approval captures an HOD/Manager approval gate (spec §3.6).
+// Approval summarises the approval outcome (spec §3.6). With an approval
+// chain, Approvals holds each step; this keeps the overall result.
 type Approval struct {
 	Required bool      `json:"required"`
 	Decision string    `json:"decision,omitempty"` // approve | reject | more_info
@@ -79,17 +67,24 @@ type JobCard struct {
 	RequesterDept  string            `json:"requester_department,omitempty"` // department-scoped approval
 	HandlingDept   string            `json:"handling_department,omitempty"`  // department that fulfils it (from the service)
 	Priority       string            `json:"priority"`
-	Fields         map[string]string `json:"fields"` // form answers, PII-masked
-	Status         JobStatus         `json:"status"`
-	Queue          Queue             `json:"queue"`
-	AssigneeID     string            `json:"assignee_id,omitempty"`
-	RoutePath      []Queue           `json:"route_path"` // planned journey, e.g. [lgh_it_review, zte]
-	SLADeadline    time.Time         `json:"sla_deadline"`
-	Approval       Approval          `json:"approval"`
-	Timeline       []StatusEvent     `json:"timeline"`
-	CSAT           *CSAT             `json:"csat,omitempty"`
-	CreatedAt      time.Time         `json:"created_at"`
-	UpdatedAt      time.Time         `json:"updated_at"`
+	Fields         map[string]string `json:"fields"` // form answers as text, PII-masked (legacy + search)
+	// FormVersion and Answers snapshot the exact form the request was made
+	// with (labels included), so later form changes never alter old requests.
+	FormVersion int           `json:"form_version,omitempty"`
+	Answers     []Answer      `json:"answers,omitempty"`
+	Attachments []Attachment  `json:"attachments,omitempty"`
+	Approvals   []ApprovalRun `json:"approvals,omitempty"` // the service's approval chain for this request
+	ApprovalAt  int           `json:"approval_step"`       // index of the step awaiting a decision
+	Status      JobStatus     `json:"status"`
+	Queue       Queue         `json:"queue"`
+	AssigneeID  string        `json:"assignee_id,omitempty"`
+	RoutePath   []Queue       `json:"route_path"` // planned journey, e.g. [lgh_it_review, zte]
+	SLADeadline time.Time     `json:"sla_deadline"`
+	Approval    Approval      `json:"approval"`
+	Timeline    []StatusEvent `json:"timeline"`
+	CSAT        *CSAT         `json:"csat,omitempty"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
 }
 
 // Log appends a status event to the card's timeline.
@@ -99,4 +94,38 @@ func (j *JobCard) Log(actorID string, role Role, status JobStatus, note string) 
 	j.Timeline = append(j.Timeline, StatusEvent{
 		At: j.UpdatedAt, ActorID: actorID, ActorRole: role, Status: status, Note: note,
 	})
+}
+
+// Answer is one submitted form value with the field's label and type as they
+// were at submission time.
+type Answer struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Type    string `json:"type"`
+	Value   any    `json:"value"`
+	Display string `json:"display"` // human-readable value (PII-masked where the field is marked PII)
+}
+
+// Attachment is a file uploaded with a request. The bytes live in the
+// attachment store; this is the reference.
+type Attachment struct {
+	ID          string    `json:"id"`
+	FieldKey    string    `json:"field"`
+	Name        string    `json:"name"`
+	ContentType string    `json:"content_type"`
+	Size        int64     `json:"size"`
+	UploadedAt  time.Time `json:"uploaded_at"`
+}
+
+// ApprovalRun is one step of a request's approval chain and its decision.
+type ApprovalRun struct {
+	Name      string     `json:"name"`
+	Approver  string     `json:"approver"`             // line_manager | role | user
+	RoleID    string     `json:"role_id,omitempty"`    // for approver=role
+	UserEmail string     `json:"user_email,omitempty"` // for approver=user
+	Status    string     `json:"status"`               // waiting | pending | approved | rejected
+	ByID      string     `json:"by_id,omitempty"`
+	ByName    string     `json:"by_name,omitempty"`
+	At        *time.Time `json:"at,omitempty"`
+	Comment   string     `json:"comment,omitempty"`
 }
