@@ -1,7 +1,13 @@
 /* ============================================================
    LYCEUM CONNECT — Knowledge Center (view-only)
    Modern document library. Clicking a document opens a
-   paginated, read-only reader — no download / no print.
+   read-only reader — no download / no print.
+
+   Documents come from real sources only: Supabase `documents`
+   when signed in there, else the Go backend (GET /api/documents).
+   No source / no rows → "No documents yet". The reader shows the
+   document's real metadata and a link to the file when one is on
+   record; it never invents document text.
    ============================================================ */
 (function () {
   'use strict';
@@ -19,125 +25,26 @@
   };
   var TYPE = { PDF: 'type-pdf', Word: 'type-word', Excel: 'type-excel' };
 
-  var DOCS = [
-    { id: 'emp-handbook', title: 'Employee Handbook 2025', cat: 'hr-policies', type: 'PDF', pages: 124, updated: 'Jan 2025', views: 2150, featured: true, icon: '📘',
-      summary: 'The official Lyceum Connect employee handbook outlining corporate routines, dress codes, leave accruals, conduct standards and organisational guidelines.' },
-    { id: 'annual-leave', title: 'Annual Leave Policy', cat: 'hr-policies', type: 'PDF', pages: 15, updated: 'Dec 2024', views: 1240, icon: '📄',
-      summary: 'Rules governing leave scheduling, carry-over limits, balance calculation and encashment on separation.' },
-    { id: 'medical-leave', title: 'Medical Leave Policy', cat: 'hr-policies', type: 'PDF', pages: 8, updated: 'Nov 2024', views: 980, icon: '📄',
-      summary: 'Guidelines for sick-leave declarations, medical certification procedures and long-term health leave.' },
-    { id: 'code-conduct', title: 'Code of Conduct', cat: 'hr-policies', type: 'PDF', pages: 24, updated: 'Feb 2025', views: 2150, icon: '📄',
-      summary: 'Core principles on transparency, legal compliance, workplace ethics, conflicts of interest and anti-harassment.' },
-    { id: 'perf-review', title: 'Performance Review Guidelines', cat: 'hr-policies', type: 'PDF', pages: 32, updated: 'Jan 2025', views: 876, icon: '📄',
-      summary: 'Process instructions for annual appraisals, self-evaluation, scoring matrices and objective setting.' },
-
-    { id: 'it-security', title: 'IT Security Policy v3', cat: 'it-policies', type: 'PDF', pages: 48, updated: 'Mar 2025', views: 1890, featured: true, icon: '🛡️',
-      summary: 'Guidelines on remote access, Active Directory password rules, VPN connectivity, software licensing, asset handling and client-information protection.' },
-    { id: 'aup', title: 'Acceptable Use Policy', cat: 'it-policies', type: 'PDF', pages: 12, updated: 'Feb 2025', views: 1890, icon: '📄',
-      summary: 'Standard rules for corporate device usage, personal email constraints and web-access filtering.' },
-    { id: 'password', title: 'Password Management Policy', cat: 'it-policies', type: 'PDF', pages: 6, updated: 'Mar 2025', views: 2340, icon: '📄',
-      summary: 'Multi-factor authentication rules, rotation requirements, complexity constraints and vault guidance.' },
-    { id: 'remote-work', title: 'Remote Work Guidelines', cat: 'it-policies', type: 'PDF', pages: 10, updated: 'Jan 2025', views: 1120, icon: '📄',
-      summary: 'Data-encryption rules, home-network configuration and virtual private network setup.' },
-    { id: 'data-protection', title: 'Data Protection Policy', cat: 'it-policies', type: 'PDF', pages: 28, updated: 'Feb 2025', views: 654, icon: '📄',
-      summary: 'Compliance guidance on user privacy, archival limits and secure file-deletion policies.' },
-
-    { id: 'hs-manual', title: 'Health & Safety Manual', cat: 'operations', type: 'PDF', pages: 96, updated: 'Feb 2025', views: 1120, featured: true, icon: '🏥',
-      summary: 'Emergency assembly plans, chemical-storage protocols, incident actions, fire-prevention mechanisms and workspace hazard-audit standards.' },
-    { id: 'sop-facilities', title: 'Facilities SOP Handbook', cat: 'operations', type: 'PDF', pages: 40, updated: 'Jan 2025', views: 512, icon: '📄',
-      summary: 'Standard operating procedures for maintenance, cleaning, access control and vendor coordination.' },
-    { id: 'bcp', title: 'Business Continuity Plan', cat: 'operations', type: 'PDF', pages: 22, updated: 'Dec 2024', views: 388, icon: '📄',
-      summary: 'Continuity strategy covering critical-service recovery, communication trees and disaster response.' },
-
-    { id: 'travel-expense', title: 'Travel & Expense Policy', cat: 'finance', type: 'PDF', pages: 18, updated: 'Jan 2025', views: 543, icon: '📄',
-      summary: 'Flight booking rules, per-diem allowances, accommodation limits and reimbursement procedures.' },
-    { id: 'procurement', title: 'Procurement Policy', cat: 'finance', type: 'PDF', pages: 20, updated: 'Feb 2025', views: 410, icon: '📄',
-      summary: 'Approval thresholds, vendor selection, competitive-bidding requirements and purchase-order workflow.' },
-
-    { id: 'privacy-notice', title: 'Data Privacy Notice', cat: 'legal', type: 'PDF', pages: 14, updated: 'Feb 2025', views: 622, icon: '⚖️',
-      summary: 'How the Group collects, processes and retains personal data, and the rights available to data subjects.' },
-    { id: 'vendor-agreement', title: 'Vendor Agreement Template', cat: 'legal', type: 'Word', pages: 9, updated: 'Nov 2024', views: 240, icon: '📄',
-      summary: 'Standard master services agreement template for engaging external vendors and contractors.' },
-
-    { id: 'leave-form', title: 'Leave Application Form', cat: 'templates', type: 'Word', pages: 1, updated: 'Jan 2025', views: 3210, icon: '📝',
-      summary: 'Standard form for requesting and approving annual leave.' },
-    { id: 'expense-form', title: 'Expense Claim Form', cat: 'templates', type: 'Excel', pages: 1, updated: 'Jan 2025', views: 2870, icon: '📊',
-      summary: 'Spreadsheet for logging out-of-pocket expenses and attaching receipts.' },
-    { id: 'asset-form', title: 'Asset Request Form', cat: 'templates', type: 'PDF', pages: 2, updated: 'Dec 2024', views: 1450, icon: '📝',
-      summary: 'Hardware requisition form with specification selectors and approval routing.' },
-    { id: 'meeting-template', title: 'Meeting Request Template', cat: 'templates', type: 'Word', pages: 1, updated: 'Nov 2024', views: 987, icon: '📝',
-      summary: 'Standard agenda layout for scheduling executive meetings.' }
-  ];
+  var DOCS = [];   // filled from Supabase (documents table) once signed in
   var byId = {}; DOCS.forEach(function (d) { byId[d.id] = d; });
 
-  /* ---------------- document content generator ---------------- */
-  function P(t) { return '<p class="pg-p">' + t + '</p>'; }
-  function H(t) { return '<div class="pg-h">' + t + '</div>'; }
-  function LI(items) { return items.map(function (t) { return '<div class="pg-li">' + t + '</div>'; }).join(''); }
+  /* ---------------- reader content (real metadata only) ---------------- */
   function genPages(d) {
-    var catLabel = (CAT[d.cat] && CAT[d.cat].label) || 'Policy';
-    var isForm = d.cat === 'templates';
-    var pages = [];
-    // cover
-    pages.push('<div class="pg-cover"><div class="pg-crest">' + (d.icon || '📄') + '</div>' +
-      '<h1>' + esc(d.title) + '</h1><div class="sub">Lyceum Global Holdings · ' + esc(catLabel) + '</div>' +
-      '<div class="sub">Version ' + verOf(d) + ' · Last updated ' + esc(d.updated) + ' · ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') + '</div>' +
-      '<span class="chip">Confidential · Internal use only</span></div>');
-
-    if (isForm) {
-      pages.push(H('Instructions') + P(esc(d.summary)) +
-        P('Complete every mandatory field. Forms submitted with missing information will be returned. This copy is provided for reference and reading only — to submit, use the corresponding service in the <b>Service Catalog</b>.') +
-        H('Form Preview') +
-        '<table class="pg-tbl"><tr><th style="width:38%">Field</th><th>Entry</th></tr>' +
-        '<tr><td>Employee name</td><td>&nbsp;</td></tr><tr><td>Employee ID</td><td>&nbsp;</td></tr>' +
-        '<tr><td>Department</td><td>&nbsp;</td></tr><tr><td>Date</td><td>&nbsp;</td></tr>' +
-        '<tr><td>Details</td><td>&nbsp;</td></tr><tr><td>Approver signature</td><td>&nbsp;</td></tr></table>');
-      return wrapPages(d, pages);
+    var catLabel = (CAT[d.cat] && CAT[d.cat].label) || d.type || 'Document';
+    var meta = [d.type, d.version ? 'Version ' + d.version : '', d.updated ? 'Updated ' + d.updated : ''].filter(Boolean).join(' · ');
+    var body = '<div class="pg-cover"><div class="pg-crest">' + esc(d.icon || '📄') + '</div>' +
+      '<h1>' + esc(d.title) + '</h1><div class="sub">' + esc(catLabel) + (d.company ? ' · ' + esc(d.company) : '') + '</div>' +
+      (meta ? '<div class="sub">' + esc(meta) + '</div>' : '') +
+      (d.tags && d.tags.length ? '<div class="sub">' + esc(d.tags.join(', ')) + '</div>' : '') +
+      '</div>';
+    if (d.summary) body += '<div class="pg-h">Summary</div><p class="pg-p">' + esc(d.summary) + '</p>';
+    if (d.url && /^https?:\/\//i.test(d.url)) {
+      body += '<p class="pg-p"><a href="' + esc(d.url) + '" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600">Open the document ↗</a></p>';
+    } else {
+      body += '<p class="pg-p" style="color:var(--text-tertiary)">The document file isn’t available in the portal yet.</p>';
     }
-
-    pages.push(
-      H('1. Purpose') +
-      P('This document — “' + esc(d.title) + '” — sets out the official position of Lyceum Global Holdings on the matters described herein. ' + esc(d.summary)) +
-      P('It is maintained by the relevant governance function and reviewed periodically to ensure continued alignment with regulatory, operational and organisational requirements.') +
-      H('2. Scope') +
-      P('This ' + esc(catLabel.toLowerCase()) + ' document applies to all permanent, fixed-term and contract employees of the Group and its subsidiaries, as well as to authorised third parties acting on the Group’s behalf. Where local law imposes stricter requirements, the stricter requirement prevails.')
-    );
-
-    pages.push(
-      H('3. Policy Statement') +
-      P('The Group is committed to maintaining the highest standards in respect of the areas covered by this document. All personnel are expected to be familiar with, and to comply with, the provisions below:') +
-      LI([
-        'Adhere to the principles and procedures described in this document at all times.',
-        'Escalate any breach, risk or ambiguity to your line manager or the responsible department without delay.',
-        'Complete any mandatory training or read-confirmation associated with this document.',
-        'Treat all related information as confidential and use it only for legitimate business purposes.'
-      ]) +
-      P('Exceptions to this policy may only be granted in writing by an authorised approver and must be documented and time-bound.')
-    );
-
-    pages.push(
-      H('4. Roles & Responsibilities') +
-      '<table class="pg-tbl"><tr><th style="width:34%">Role</th><th>Responsibility</th></tr>' +
-      '<tr><td>All Employees</td><td>Understand and comply; confirm read where required.</td></tr>' +
-      '<tr><td>Line Managers</td><td>Ensure team awareness and monitor day-to-day adherence.</td></tr>' +
-      '<tr><td>Department Heads</td><td>Own local implementation and report exceptions.</td></tr>' +
-      '<tr><td>Governance Function</td><td>Maintain, review and communicate updates to this document.</td></tr></table>' +
-      H('5. Compliance & Enforcement') +
-      P('Non-compliance with this document may result in disciplinary action, up to and including termination, and — where applicable — referral to the relevant authorities. The Group reserves the right to audit adherence at any time.')
-    );
-
-    pages.push(
-      H('6. Revision History') +
-      '<table class="pg-tbl"><tr><th>Version</th><th>Date</th><th>Summary of change</th></tr>' +
-      '<tr><td>1.0</td><td>2023</td><td>Initial release.</td></tr>' +
-      '<tr><td>2.0</td><td>2024</td><td>Annual review; scope clarified.</td></tr>' +
-      '<tr><td>' + verOf(d) + '</td><td>' + esc(d.updated) + '</td><td>Current version — this document.</td></tr></table>' +
-      H('Acknowledgement') +
-      P('By reading this document you acknowledge that you have understood its contents. Use the <b>“Mark as read”</b> button to record your acknowledgement.')
-    );
-    return wrapPages(d, pages);
+    return wrapPages(d, [body]);
   }
-  function verOf(d) { return d._v || (d._v = (d.type === 'PDF' ? '3.0' : '1.2')); }
   function wrapPages(d, pages) {
     var n = pages.length;
     return pages.map(function (html, i) {
@@ -149,65 +56,78 @@
   /* ---------------- render library ---------------- */
   function typeIcon(t) { return t === 'Excel' ? 'XLS' : t === 'Word' ? 'DOC' : 'PDF'; }
   function fmt(n) { return n >= 1000 ? (n / 1000).toFixed(n % 1000 === 0 ? 0 : 1) + 'k' : n; }
-  function metaLine(d) { return d.type + ' · ' + d.pages + ' page' + (d.pages === 1 ? '' : 's') + ' · Updated ' + d.updated; }
+  function metaLine(d) {
+    return [d.type, d.pages ? d.pages + ' page' + (d.pages === 1 ? '' : 's') : '', d.version ? 'v' + d.version : '', d.updated ? 'Updated ' + d.updated : '']
+      .filter(Boolean).join(' · ');
+  }
+  function viewsText(d) { return typeof d.views === 'number' ? fmt(d.views) + ' views' : ''; }
+
+  var CAT_OTHER = { label: 'Other Documents', icon: '📄', color: '#64748B', bg: 'var(--bg-tertiary)' };
+  function catOf(d) { return CAT[d.cat] || CAT_OTHER; }
 
   function renderFeatured() {
     var feat = DOCS.filter(function (d) { return d.featured; });
+    $('featuredSection').style.display = feat.length ? '' : 'none';
     $('featuredSection').innerHTML = feat.map(function (d, i) {
-      var c = CAT[d.cat];
-      return '<div class="featured-card" data-open="' + d.id + '" style="--i:' + i + '; --fc-color:' + c.color + '; --fc-bg:' + c.bg + '; --fc-glow:' + c.color + '2e">' +
-        '<div class="fc-header"><span class="fc-icon">' + d.icon + '</span><span class="fc-badge">' + esc(c.label.split(' ')[0]) + '</span></div>' +
+      var c = catOf(d);
+      return '<div class="featured-card" data-open="' + esc(d.id) + '" style="--i:' + i + '; --fc-color:' + c.color + '; --fc-bg:' + c.bg + '; --fc-glow:' + c.color + '2e">' +
+        '<div class="fc-header"><span class="fc-icon">' + esc(d.icon || '📄') + '</span><span class="fc-badge">' + esc(c.label.split(' ')[0]) + '</span></div>' +
         '<div class="fc-title">' + esc(d.title) + '</div>' +
-        '<div class="fc-meta"><span>' + d.pages + ' pages</span><span>Updated ' + esc(d.updated) + '</span><span>' + fmt(d.views) + ' views</span></div>' +
+        '<div class="fc-meta">' + [d.pages ? d.pages + ' pages' : '', d.updated ? 'Updated ' + d.updated : '', viewsText(d)].filter(Boolean).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' +
         '<span class="fc-view">View document <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>' +
         '</div>';
     }).join('');
   }
 
   function docRow(d) {
-    return '<button class="doc-row" data-open="' + d.id + '" data-search="' + esc((d.title + ' ' + d.summary + ' ' + d.type).toLowerCase()) + '" type="button">' +
+    return '<button class="doc-row" data-open="' + esc(d.id) + '" data-search="' + esc([d.title, d.summary, d.type, (d.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase()) + '" type="button">' +
       '<span class="dr-ic ' + (TYPE[d.type] || 'type-pdf') + '">' + typeIcon(d.type) + '</span>' +
       '<span class="dr-main"><span class="dr-title">' + esc(d.title) + '</span><span class="dr-sub">' + esc(metaLine(d)) + '</span></span>' +
-      '<span class="dr-views">' + fmt(d.views) + ' views</span>' +
+      '<span class="dr-views">' + esc(viewsText(d)) + '</span>' +
       '<span class="dr-view">View <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>' +
       '</button>';
   }
 
   function renderSections() {
-    var html = Object.keys(CAT).map(function (catKey) {
-      var docs = DOCS.filter(function (d) { return d.cat === catKey; });
+    var html = Object.keys(CAT).concat('other').map(function (catKey) {
+      var docs = DOCS.filter(function (d) { return catKey === 'other' ? !CAT[d.cat] : d.cat === catKey; });
       if (!docs.length) return '';
-      var c = CAT[catKey];
+      var c = CAT[catKey] || CAT_OTHER;
       return '<div class="doc-list-section" data-doc-cat="' + catKey + '">' +
-        '<div class="dls-head"><span class="si" style="background:' + c.bg + '">' + c.icon + '</span><h3>' + esc(c.label) + '</h3><span class="cnt">' + docs.length + ' documents</span></div>' +
+        '<div class="dls-head"><span class="si" style="background:' + c.bg + '">' + c.icon + '</span><h3>' + esc(c.label) + '</h3><span class="cnt">' + docs.length + ' document' + (docs.length === 1 ? '' : 's') + '</span></div>' +
         docs.map(docRow).join('') + '</div>';
     }).join('');
-    // FAQs section
-    html += faqSection();
+    if (!DOCS.length) {
+      html = '<div class="doc-list-section" data-doc-cat="empty"><div class="dls-head"><span class="si" style="background:var(--bg-tertiary)">📂</span><h3>No documents yet</h3></div>' +
+        '<p style="margin:0;padding:4px 2px 8px;color:var(--text-secondary);font-size:13px">Policies, manuals and forms published by your administrators will appear here.</p></div>';
+    }
     $('documentListsContainer').innerHTML = html;
   }
 
-  function faqSection() {
-    var faqs = [
-      { q: 'How do I reset my password?', a: 'Reset your Active Directory credentials in <b>Service Catalog → IT → Password Reset</b>, or use the ⌘K search bar and query “Password reset”.' },
-      { q: 'How do I request a service letter?', a: 'Submit a request in <b>Service Catalog → Human Resources → Service Letter Request</b>. Signed letters are uploaded to your Profile within 2 business days.' },
-      { q: 'What is the SLA for IT tickets?', a: 'Resolution depends on priority: Critical — 2 hours · High — 4 hours · Medium — 24 hours · Low — 3 days.' },
-      { q: 'Who do I contact for payroll queries?', a: 'Raise a support ticket under HR Services, or find the Finance/Payroll managers in the Employee Directory to start a direct chat.' },
-      { q: 'Can I download these documents?', a: 'No. The Knowledge Center is <b>view-only</b> — documents can be read on-screen but downloading and printing are disabled to protect confidential information.' }
-    ];
-    return '<div class="doc-list-section" data-doc-cat="faqs"><div class="dls-head"><span class="si" style="background:var(--bg-tertiary)">❓</span><h3>Frequently Asked Questions</h3></div>' +
-      faqs.map(function (f) {
-        return '<div class="faq-item" data-search="' + esc((f.q + ' ' + f.a).toLowerCase().replace(/<[^>]+>/g, '')) + '">' +
-          '<button class="faq-question" type="button"><span>' + esc(f.q) + '</span><span class="faq-chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:16px;height:16px"><polyline points="6 9 12 15 18 9"/></svg></span></button>' +
-          '<div class="faq-answer">' + f.a + '</div></div>';
-      }).join('') + '</div>';
+  // Header stats (total, added this month, most viewed) from the live catalogue.
+  function renderStats() {
+    var cnts = document.querySelectorAll('.kc-stats .cnt[data-to]');
+    var now = new Date();
+    var thisMonth = DOCS.filter(function (d) {
+      var t = d.created_at ? new Date(d.created_at) : null;
+      return t && t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
+    }).length;
+    if (cnts[0]) cnts[0].dataset.to = DOCS.length;
+    if (cnts[1]) cnts[1].dataset.to = thisMonth;
+    // "Most viewed" only when real view counts exist.
+    var top = DOCS.filter(function (d) { return d.views > 0; }).sort(function (a, b) { return b.views - a.views; })[0];
+    var big = document.querySelector('.kc-stats .big');
+    if (big) big.textContent = top ? top.title : '—';
+    var ft = $('featuredTitle'); if (ft) ft.style.display = DOCS.some(function (d) { return d.featured; }) ? '' : 'none';
   }
 
+  // Most-viewed documents as quick-access chips.
   function renderRecent() {
-    var ids = ['emp-handbook', 'it-security', 'annual-leave', 'expense-form'];
-    $('recentRow').innerHTML = ids.map(function (id) {
-      var d = byId[id]; if (!d) return '';
-      return '<div class="recent-chip" data-open="' + id + '">' + d.icon + ' ' + esc(d.title) + '</div>';
+    var top = DOCS.filter(function (d) { return d.views > 0; }).sort(function (a, b) { return b.views - a.views; }).slice(0, 4);
+    var title = $('recentRow').previousElementSibling;
+    if (title) title.style.display = top.length ? '' : 'none';
+    $('recentRow').innerHTML = top.map(function (d) {
+      return '<div class="recent-chip" data-open="' + esc(d.id) + '">' + (d.icon || '📄') + ' ' + esc(d.title) + '</div>';
     }).join('');
   }
 
@@ -216,13 +136,14 @@
   window.openDoc = function (id) {
     var d = byId[id]; if (!d) return;
     openViewer(d);
-    d.views++; // reflect a view
+    if (typeof d.views === 'number') d.views++; // reflect a view
   };
   function openViewer(d) {
+    reader.doc = d;
     $('rdIc').textContent = typeIcon(d.type);
     $('rdIc').className = 'rd-ic ' + (TYPE[d.type] || 'type-pdf');
     $('rdTitle').textContent = d.title;
-    $('rdMeta').textContent = d.type + ' · v' + verOf(d) + ' · ' + d.pages + ' pages · Updated ' + d.updated + ' · ' + fmt(d.views) + ' views';
+    $('rdMeta').textContent = [metaLine(d), viewsText(d)].filter(Boolean).join(' · ');
     $('rdPages').innerHTML = genPages(d);
     reader.pages = $('rdPages').querySelectorAll('.doc-page').length;
     reader.page = 0; reader.zoom = 1;
@@ -284,18 +205,20 @@
   };
 
   async function boot() {
-    // Hydrate the document catalogue from Supabase when signed in.
+    // Hydrate the catalogue: Supabase when signed in there, else the Go backend.
+    var rows = null;
     try {
       if (window.LCData) {
         var live = await window.LCData.documents();
-        if (live.source === 'supabase' && live.rows.length) {
-          DOCS.length = 0;
-          Array.prototype.push.apply(DOCS, live.rows);
-          byId = {}; DOCS.forEach(function (d) { byId[d.id] = d; });
-        }
+        if (live.source === 'supabase') rows = live.rows || [];
       }
-    } catch (e) { /* keep demo docs */ }
+    } catch (e) { /* no Supabase session */ }
+    if (!rows) rows = await backendDocs();
+    DOCS.length = 0;
+    Array.prototype.push.apply(DOCS, rows || []);
+    byId = {}; DOCS.forEach(function (d) { byId[d.id] = d; });
 
+    renderStats();
     renderFeatured();
     renderSections();
     renderRecent();
@@ -319,7 +242,16 @@
     $('rdNext').addEventListener('click', function () { goPage(reader.page + 1); });
     $('rdZoomIn').addEventListener('click', function () { reader.zoom = Math.min(1.5, reader.zoom + 0.1); applyZoom(); });
     $('rdZoomOut').addEventListener('click', function () { reader.zoom = Math.max(0.6, reader.zoom - 0.1); applyZoom(); });
-    $('rdRead').addEventListener('click', function () { this.textContent = '✓ Marked as read'; this.disabled = true; if (window.showToast) showToast('Read confirmed', 'Your acknowledgement has been recorded.', 'success'); });
+    $('rdRead').addEventListener('click', function () {
+      var btn = this, d = reader.doc;
+      btn.disabled = true;
+      var done = function (ok) {
+        btn.textContent = ok ? '✓ Marked as read' : 'Mark as read'; btn.disabled = ok;
+        if (window.showToast) showToast(ok ? 'Read confirmed' : 'Could not record', ok ? 'Your acknowledgement has been recorded.' : 'Please try again.', ok ? 'success' : 'error');
+      };
+      if (d && d._backend && window.LC) LC.post('/api/documents/' + encodeURIComponent(d.id) + '/read', {}).then(function () { done(true); }, function () { done(false); });
+      else done(true);
+    });
     $('rdBody').addEventListener('scroll', function () {
       var top = this.scrollTop + 60, cur = 0;
       for (var i = 0; i < reader.pages; i++) { var pg = $('rdpg-' + i); if (pg && pg.offsetTop <= top) cur = i; }
@@ -351,44 +283,34 @@
       c.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
       c.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
     });
-
-    loadLive();
   }
 
-  /* live backend documents (view-only, no download) */
-  function plural(t) { return ({ Policy: 'Policies', SOP: 'SOPs', Memo: 'Memos', Form: 'Forms', Template: 'Templates' })[t] || t + 's'; }
-  var liveDocs = {};
-  window.openLiveDoc = function (id) {
-    var d = liveDocs[id]; if (!d) return;
-    openViewer({ title: d.title, type: (d.doc_type || 'PDF'), pages: 12, updated: d.updated || '2025', views: d.views || 0, cat: 'hr-policies', icon: '📄', summary: 'Live document from the Lyceum document service. ' + ((d.tags || []).join(', ')), _v: (d.version || '1.0') });
-    if (d.id) LC.post('/api/documents/' + d.id + '/read', {}).catch(function () {});
-  };
-  async function loadLive() {
-    if (!window.LC || !LC.token || !LC.token()) return;
+  /* Go backend documents → the same shape as Supabase rows. */
+  function catFor(d) {
+    var t = String(d.doc_type || ''), hay = [t, d.company, d.title].concat(d.tags || []).join(' ').toLowerCase();
+    if (t === 'Form' || t === 'Template') return 'templates';
+    if (/\b(hr|human resources|leave|onboarding|payroll)\b/.test(hay)) return 'hr-policies';
+    if (/\b(it|security|password|network)\b/.test(hay)) return 'it-policies';
+    if (/\b(legal|compliance|pdpa|privacy)\b/.test(hay)) return 'legal';
+    if (/\b(finance|budget|expense)\b/.test(hay)) return 'finance';
+    if (/\b(facility|facilities|operations|vehicle)\b/.test(hay)) return 'operations';
+    return 'other';
+  }
+  async function backendDocs() {
+    if (!window.LC || !LC.token || !LC.token()) return [];
     try {
-      if (!(await LC.health())) return;
+      if (!(await LC.health())) return [];
       var r = await LC.get('/api/documents');
-      var docs = (r && r.documents) || [];
-      if (!docs.length) return;
-      var groups = {};
-      docs.forEach(function (d) { liveDocs[d.id] = d; (groups[d.doc_type] = groups[d.doc_type] || []).push(d); });
-      var html = Object.keys(groups).sort().map(function (type) {
-        var rows = groups[type].map(function (d) {
-          var badge = d.expired ? '<span class="kc-tag" style="background:#FEE2E2;color:#B91C1C">Expired</span>' : (d.expiring ? '<span class="kc-tag" style="background:#FEF3C7;color:#B45309">Expiring</span>' : '');
-          return '<button class="doc-row" data-live="' + esc(d.id) + '" data-search="' + esc((d.title + ' ' + (d.tags || []).join(' ')).toLowerCase()) + '" type="button">' +
-            '<span class="dr-ic type-pdf">' + esc((d.doc_type || 'DOC').slice(0, 3).toUpperCase()) + '</span>' +
-            '<span class="dr-main"><span class="dr-title">' + esc(d.title) + ' ' + badge + '</span><span class="dr-sub">' + esc(d.doc_type) + ' · v' + esc(d.version || '1.0') + ' · ' + esc((d.tags || []).join(', ')) + '</span></span>' +
-            '<span class="dr-view">View <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>' +
-            '</button>';
-        }).join('');
-        return '<div class="doc-list-section" data-doc-cat="' + esc(type.toLowerCase()) + '"><div class="dls-head"><span class="si" style="background:var(--primary-50)">📄</span><h3>' + esc(plural(type)) + '</h3><span class="cnt">Live</span></div>' + rows + '</div>';
-      }).join('');
-      $('documentListsContainer').innerHTML = html + faqSection();
-      // wire live rows
-      document.querySelectorAll('.doc-row[data-live]').forEach(function (r) {
-        r.addEventListener('click', function () { window.openLiveDoc(r.getAttribute('data-live')); });
+      return ((r && r.documents) || []).map(function (d) {
+        var at = d.updated_at && !/^0001-/.test(d.updated_at) ? new Date(d.updated_at) : null;
+        return {
+          id: d.id, title: d.title || 'Untitled document', type: d.doc_type || 'Document', cat: catFor(d),
+          company: d.company || '', tags: d.tags || [], version: d.version || '', url: d.url || '',
+          updated: at ? at.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+          created_at: d.updated_at || null, icon: '📄', summary: '', _backend: true
+        };
       });
-    } catch (e) { /* keep demo docs */ }
+    } catch (e) { return []; }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

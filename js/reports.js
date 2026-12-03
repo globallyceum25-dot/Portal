@@ -1,7 +1,7 @@
 /* ============================================================
    LYCEUM CONNECT — Dashboards & Reports
-   Live backend analytics for admins; a rich sample dataset
-   otherwise, so the page is always a complete experience.
+   Live backend analytics for HOD / admin roles. Anyone else (or
+   no backend) sees empty charts — never invented figures.
    ============================================================ */
 (function () {
   'use strict';
@@ -10,72 +10,21 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   var ADMIN_ROLES = ['hod_manager', 'company_admin', 'group_super_admin'];
 
-  /* ---------------- sample (demo) dataset ---------------- */
-  function genVolume(days) {
-    var out = [], today = new Date();
-    for (var i = days - 1; i >= 0; i--) {
-      var d = new Date(today); d.setDate(d.getDate() - i);
-      var dow = d.getDay();
-      var base = 22 + 9 * Math.sin(i / 3.3) + 5 * Math.cos(i / 7) + ((i * 13) % 6) - (dow === 0 || dow === 6 ? 12 : 0);
-      out.push({ date: d.toISOString().slice(0, 10), value: Math.max(2, Math.round(base)) });
-    }
-    return out;
-  }
-  var DEMO = {
-    scope: 'group',
-    open_requests: 42, total_requests: 318, sla_compliance: 98, sla_breaches: 2,
-    avg_csat: 4.6, csat_responses: 214, avg_resolve_days: 1.4, avg_review_hours: 3.2,
-    task_completion: 78, sla_on_time: 316, first_response_h: 1.4,
-    request_volume: genVolume(90),
-    requests_by_category: [
-      { label: 'IT Support', value: 98 }, { label: 'Human Resources', value: 72 }, { label: 'Facilities', value: 54 },
-      { label: 'Finance', value: 41 }, { label: 'Academic', value: 33 }, { label: 'Administration', value: 20 }
-    ],
-    requests_by_status: [
-      { label: 'submitted', value: 24 }, { label: 'in_progress', value: 55 }, { label: 'under_review', value: 28 },
-      { label: 'completed', value: 186 }, { label: 'rejected', value: 25 }
-    ],
-    tasks_by_status: [ { label: 'To Do', value: 18 }, { label: 'In Progress', value: 24 }, { label: 'Done', value: 96 } ],
-    csat_by_category: [
-      { label: 'IT Support', value: 462 }, { label: 'Human Resources', value: 448 }, { label: 'Facilities', value: 430 },
-      { label: 'Finance', value: 471 }, { label: 'Academic', value: 452 }
-    ],
-    top_documents: [
-      { label: 'Remote Work Policy', value: 184 }, { label: 'Leave Handbook 2025', value: 152 },
-      { label: 'IT Security Standard', value: 131 }, { label: 'Expense Guidelines', value: 96 }, { label: 'Onboarding Guide', value: 74 }
-    ],
-    announcement_reach: [
-      { label: 'Q2 Results', value: 212 }, { label: 'Town Hall', value: 188 }, { label: 'Remote Policy', value: 176 },
-      { label: 'Payroll Update', value: 140 }, { label: 'Wellness Week', value: 98 }
-    ],
-    dept_perf: [
-      { dept: 'IT Support', code: 'IT', color: '#4F6EF7', requests: 98, sla: 99, csat: 4.6, trend: 12 },
-      { dept: 'Human Resources', code: 'HR', color: '#22C55E', requests: 72, sla: 97, csat: 4.5, trend: 6 },
-      { dept: 'Facilities', code: 'FC', color: '#EAB308', requests: 54, sla: 95, csat: 4.3, trend: -3 },
-      { dept: 'Finance', code: 'FN', color: '#38BDF8', requests: 41, sla: 98, csat: 4.7, trend: 9 },
-      { dept: 'Academic', code: 'AC', color: '#A78BFA', requests: 33, sla: 96, csat: 4.5, trend: 4 }
-    ],
-    _spark: {
-      open: [30, 34, 31, 38, 36, 40, 42], total: [250, 262, 275, 288, 296, 308, 318],
-      sla: [94, 95, 95, 96, 97, 97, 98], csat: [4.2, 4.3, 4.3, 4.4, 4.5, 4.5, 4.6],
-      resolve: [2.1, 2.0, 1.9, 1.7, 1.6, 1.5, 1.4], task: [60, 64, 67, 70, 73, 76, 78]
-    }
+  /* ---------------- empty model (no data) ---------------- */
+  var EMPTY = {
+    scope: '', open_requests: 0, total_requests: 0, resolved_total: 0, sla_compliance: 0, sla_breaches: 0,
+    avg_csat: 0, csat_responses: 0, avg_resolve_days: 0, avg_review_hours: 0, task_completion: 0,
+    request_volume: [], requests_by_category: [], requests_by_status: [], tasks_by_status: [],
+    csat_by_category: [], top_documents: [], announcement_reach: []
   };
-  DEMO.insights = [
-    { title: 'IT Support is your busiest line', detail: 'IT Support accounts for 98 requests (31% of volume) — 12% up on the previous period. Consider a self-service KB deflection.', severity: 'info' },
-    { title: 'SLA compliance is excellent', detail: '98% of requests met their SLA this period with only 2 breaches. First-response time averaged 1.4h.', severity: 'positive' },
-    { title: 'Facilities CSAT is slipping', detail: 'Facilities satisfaction (4.3/5) trended down 3% — the only department below target this cycle.', severity: 'warning' },
-    { title: 'Meeting-task follow-through', detail: '78% of tasks generated from meetings are complete; 18 remain in “To Do”. Nudge owners on overdue items.', severity: 'info' }
-  ];
 
-  var state = { range: 14, mode: 'demo', data: DEMO };
+  var state = { range: 14, mode: 'empty', data: EMPTY };
 
-  /* Merge a live overview payload into the full model (fill visual extras). */
+  /* Fill any field the live payload omits with an empty value. */
   function normalize(live) {
     var m = {};
-    Object.keys(DEMO).forEach(function (k) { m[k] = DEMO[k]; });        // defaults for extras
+    Object.keys(EMPTY).forEach(function (k) { m[k] = EMPTY[k]; });
     Object.keys(live).forEach(function (k) { if (live[k] != null) m[k] = live[k]; });
-    if (!live.request_volume || !live.request_volume.length) m.request_volume = DEMO.request_volume;
     return m;
   }
 
@@ -94,23 +43,16 @@
     if (window.LC && LC.token && LC.token() && await safeHealth() && ADMIN_ROLES.indexOf(role) > -1) {
       try { live = await LC.get('/api/reports/overview'); } catch (e) { live = null; }
     }
-    // An empty backend overview (no activity logged yet) must not blank the
-    // dashboard — fall back to the sample dataset so the page stays meaningful.
-    // A zero-filled request_volume array still counts as "no data".
-    if (live) {
-      var volTotal = (live.request_volume || []).reduce(function (a, d) { return a + ((d && d.value) || 0); }, 0);
-      if (!live.total_requests && !live.open_requests && !volTotal) live = null;
-    }
     if (live) {
       state.mode = 'live'; state.data = normalize(live);
       scope.className = 'rp-scope';
       scope.innerHTML = '<span class="dot"></span> ' + (state.data.scope === 'group' ? 'Group-wide · all companies' : 'Scope: ' + esc(state.data.scope));
-      note('');
+      note(state.data.total_requests ? '' : 'No activity has been logged yet — charts will fill in as requests, tasks and reads come in.');
     } else {
-      state.mode = 'demo'; state.data = DEMO;
+      state.mode = 'empty'; state.data = EMPTY;
       scope.className = 'rp-scope demo';
-      scope.innerHTML = '<span class="dot"></span> Sample data';
-      note('You’re viewing <b>sample analytics</b>. Sign in as an HOD / Admin with the backend running to load live, group-wide data.');
+      scope.innerHTML = '<span class="dot"></span> No data';
+      note('Reports are available to HOD / Admin roles. Sign in with one of those roles (backend running) to load live, group-wide analytics.');
     }
     render();
     loadInsights();
@@ -139,22 +81,24 @@
   function num(v, o) { o = o || {}; return '<span class="num" data-to="' + v + '" data-dec="' + (o.dec || 0) + '" data-suf="' + (o.suf || '') + '">0' + (o.suf || '') + '</span>'; }
 
   function renderKPIs() {
-    var r = state.data, sp = r._spark || DEMO._spark;
+    var r = state.data;
+    // Sparkline from the real daily request volume (only meaningful with data).
+    var vol = (r.request_volume || []).slice(-14).map(function (d) { return d.value; });
+    var hasVol = vol.some(function (v) { return v > 0; });
     var cards = [
-      { lab: 'Open requests', val: r.open_requests, ic: 'inbox', c: '#4F6EF7', foot: r.total_requests + ' total logged', spark: sp.open, delta: '+9%', up: true },
-      { lab: 'Total requests', val: r.total_requests, ic: 'layers', c: '#7C3AED', foot: 'this reporting period', spark: sp.total, delta: '+21', up: true },
-      { lab: 'SLA compliance', val: r.sla_compliance, suf: '%', ic: 'shield', c: '#22C55E', foot: r.sla_breaches + ' breach(es)', spark: sp.sla, delta: '+2%', up: true },
-      { lab: 'Avg CSAT', val: r.avg_csat, dec: 1, ic: 'star', c: '#EAB308', foot: r.csat_responses + ' responses', spark: sp.csat, delta: '+0.3', up: true },
-      { lab: 'Avg resolve', val: r.avg_resolve_days, dec: 1, suf: 'd', ic: 'clock', c: '#38BDF8', foot: 'ZTE turnaround ' + (r.avg_review_hours || 0) + 'h', spark: sp.resolve, delta: '-0.3d', up: true },
-      { lab: 'Task completion', val: r.task_completion, suf: '%', ic: 'check', c: '#EC4899', foot: 'meeting-task pipeline', spark: sp.task, delta: '+6%', up: true }
+      { lab: 'Open requests', val: r.open_requests, ic: 'inbox', c: '#4F6EF7', foot: r.total_requests + ' total logged', spark: hasVol ? vol : null },
+      { lab: 'Total requests', val: r.total_requests, ic: 'layers', c: '#7C3AED', foot: (r.resolved_total || 0) + ' resolved' },
+      { lab: 'SLA compliance', val: r.sla_compliance, dec: r.sla_compliance % 1 ? 1 : 0, suf: '%', ic: 'shield', c: '#22C55E', foot: r.sla_breaches + ' breach(es)' },
+      { lab: 'Avg CSAT', val: r.avg_csat, dec: 1, ic: 'star', c: '#EAB308', foot: r.csat_responses + ' responses' },
+      { lab: 'Avg resolve', val: r.avg_resolve_days, dec: 1, suf: 'd', ic: 'clock', c: '#38BDF8', foot: 'LGH IT review ' + (r.avg_review_hours || 0).toFixed(1) + 'h' },
+      { lab: 'Task completion', val: r.task_completion, dec: r.task_completion % 1 ? 1 : 0, suf: '%', ic: 'check', c: '#EC4899', foot: 'meeting-task pipeline' }
     ];
     $('kpiRow').innerHTML = cards.map(function (c, i) {
       return '<div class="rp-card rp-kpi" style="--i:' + i + '">' +
-        '<div class="rp-kpi-top"><span class="rp-kpi-ic" style="background:' + c.c + '22;color:' + c.c + '">' + ic(c.ic) + '</span>' +
-        '<span class="rp-badge ' + (c.up ? 'up' : 'down') + '">' + esc(c.delta) + '</span></div>' +
-        '<div class="rp-kpi-val">' + num(c.val, { dec: c.dec, suf: c.suf }) + '</div>' +
+        '<div class="rp-kpi-top"><span class="rp-kpi-ic" style="background:' + c.c + '22;color:' + c.c + '">' + ic(c.ic) + '</span></div>' +
+        '<div class="rp-kpi-val">' + num(c.val || 0, { dec: c.dec, suf: c.suf }) + '</div>' +
         '<div class="rp-kpi-lab">' + esc(c.lab) + '</div>' +
-        '<div class="rp-kpi-spark">' + C.sparkline(c.spark, { color: c.c, h: 36 }) + '</div>' +
+        (c.spark ? '<div class="rp-kpi-spark">' + C.sparkline(c.spark, { color: c.c, h: 36 }) + '</div>' : '') +
         '<div class="rp-kpi-foot">' + esc(c.foot) + '</div></div>';
     }).join('');
   }
@@ -169,7 +113,9 @@
     var a = slice.slice(0, half).reduce(function (s, d) { return s + d.value; }, 0);
     var b = slice.slice(half).reduce(function (s, d) { return s + d.value; }, 0);
     var pct = a ? Math.round((b - a) / a * 100) : 0;
-    var badge = $('volDelta'); badge.className = 'rp-badge ' + (pct >= 0 ? 'up' : 'down');
+    var badge = $('volDelta');
+    if (!a && !b) { badge.style.display = 'none'; return; }
+    badge.style.display = ''; badge.className = 'rp-badge ' + (pct >= 0 ? 'up' : 'down');
     badge.textContent = (pct >= 0 ? '▲ ' : '▼ ') + Math.abs(pct) + '%';
   }
 
@@ -178,9 +124,9 @@
     $('slaGauge').innerHTML =
       C.gauge(r.sla_compliance, { size: 168, stroke: 15, color: '#22C55E', sub: 'compliant' }) +
       '<div class="rp-gstats">' +
-        '<div class="rp-gstat"><b>' + num(r.sla_on_time || (r.total_requests - r.sla_breaches)) + '</b><span>On-time</span></div>' +
+        '<div class="rp-gstat"><b>' + num(Math.max(0, (r.total_requests || 0) - (r.sla_breaches || 0))) + '</b><span>On-time</span></div>' +
         '<div class="rp-gstat"><b>' + num(r.sla_breaches) + '</b><span>Breaches</span></div>' +
-        '<div class="rp-gstat"><b>' + num(r.first_response_h || r.avg_review_hours || 0, { dec: 1, suf: 'h' }) + '</b><span>First response</span></div>' +
+        '<div class="rp-gstat"><b>' + num(r.avg_review_hours || 0, { dec: 1, suf: 'h' }) + '</b><span>LGH IT review</span></div>' +
         '<div class="rp-gstat"><b>' + num(r.avg_resolve_days || 0, { dec: 1, suf: 'd' }) + '</b><span>Avg resolve</span></div>' +
       '</div>';
   }
@@ -197,32 +143,43 @@
     $('chartAnns').innerHTML = C.bars(r.announcement_reach, { color: '#A78BFA', empty: 'No announcement reads yet.' });
   }
 
+  // Per-category breakdown built from the live overview (requests + CSAT).
+  function categoryRows() {
+    var r = state.data, csat = {};
+    (r.csat_by_category || []).forEach(function (c) { csat[c.label] = c.value / 100; });
+    return (r.requests_by_category || []).map(function (c) {
+      return { label: c.label, requests: c.value, csat: csat[c.label] };
+    });
+  }
   function renderTable() {
-    var rows = (state.data.dept_perf || []).map(function (d) {
-      var slaC = d.sla >= 98 ? '#22C55E' : d.sla >= 95 ? '#EAB308' : '#EF4444';
-      var tb = d.trend >= 0 ? 'up' : 'down';
+    var COLORS = ['#4F6EF7', '#22C55E', '#EAB308', '#38BDF8', '#A78BFA', '#EC4899'];
+    var list = categoryRows();
+    var rows = list.map(function (d, i) {
+      var code = d.label.split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
       return '<tr>' +
-        '<td><div class="rp-dept"><span class="d-ic" style="background:' + d.color + '">' + esc(d.code) + '</span>' + esc(d.dept) + '</div></td>' +
+        '<td><div class="rp-dept"><span class="d-ic" style="background:' + COLORS[i % COLORS.length] + '">' + esc(code) + '</span>' + esc(d.label) + '</div></td>' +
         '<td class="r">' + d.requests + '</td>' +
-        '<td class="r"><span class="rp-mini-bar"><i style="width:' + d.sla + '%;background:' + slaC + '"></i></span> ' + d.sla + '%</td>' +
-        '<td class="r">' + d.csat.toFixed(1) + ' / 5</td>' +
-        '<td class="r"><span class="rp-pill ' + (tb === 'up' ? 'up' : 'down') + '" style="background:' + (tb === 'up' ? '#DCFCE7' : '#FEE2E2') + ';color:' + (tb === 'up' ? '#15803D' : '#B91C1C') + '">' + (d.trend >= 0 ? '▲ ' : '▼ ') + Math.abs(d.trend) + '%</span></td>' +
+        '<td class="r">' + (d.csat != null ? d.csat.toFixed(1) + ' / 5' : '—') + '</td>' +
         '</tr>';
     }).join('');
+    if (!rows) rows = '<tr><td colspan="3" style="text-align:center;color:var(--text-tertiary);padding:22px">No requests yet.</td></tr>';
     $('deptTable').innerHTML =
-      '<thead><tr><th>Department</th><th class="r">Requests</th><th class="r">SLA</th><th class="r">CSAT</th><th class="r">Trend</th></tr></thead><tbody>' + rows + '</tbody>';
+      '<thead><tr><th>Service category</th><th class="r">Requests</th><th class="r">CSAT</th></tr></thead><tbody>' + rows + '</tbody>';
   }
 
   /* ---------------- insights + ask ---------------- */
   async function loadInsights() {
     var listEl = $('insightList');
     listEl.innerHTML = '<div class="rp-iitem"><span class="sk" style="width:100%;height:44px"></span></div><div class="rp-iitem"><span class="sk" style="width:100%;height:44px"></span></div>';
-    var insights = DEMO.insights, engine = 'grounded';
+    var insights = [], engine = 'grounded';
     if (state.mode === 'live') {
       try { var d = await LC.get('/api/reports/insights'); if (d && d.insights) { insights = d.insights; engine = d.engine === 'nim' ? 'GLM · grounded' : 'grounded'; } } catch (e) {}
     }
     $('engineBadge').textContent = engine;
-    listEl.innerHTML = insights.map(function (i) {
+    if (!insights.length) {
+      listEl.innerHTML = '<div class="rp-iitem"><span class="rp-sev sev-info"></span><div><div class="rp-iitem-t">No insights yet</div>' +
+        '<div class="rp-iitem-d">' + (state.mode === 'live' ? 'Insights appear once there is request and task activity to analyse.' : 'Insights are generated from live data for HOD / Admin roles.') + '</div></div></div>';
+    } else listEl.innerHTML = insights.map(function (i) {
       return '<div class="rp-iitem"><span class="rp-sev sev-' + (i.severity || 'info') + '"></span>' +
         '<div><div class="rp-iitem-t">' + esc(i.title) + '</div><div class="rp-iitem-d">' + esc(i.detail) + '</div></div></div>';
     }).join('');
@@ -240,22 +197,11 @@
     if (state.mode === 'live') {
       try { var d = await LC.post('/api/reports/ask', { question: q }); answer = d.answer; } catch (e) { answer = 'Sorry, I could not answer that.'; }
     } else {
-      answer = demoAnswer(q);
-      await new Promise(function (r) { setTimeout(r, 450); });
+      answer = 'Ask the data is available to HOD / Admin roles signed in with the backend running.';
     }
     box.textContent = answer;
     btn.disabled = false; btn.textContent = 'Ask';
   }
-  function demoAnswer(q) {
-    var l = q.toLowerCase(), r = state.data;
-    if (/busiest|category|most/.test(l)) return 'IT Support is the busiest service line with 98 requests — 31% of total volume this period, up 12% on the previous window.';
-    if (/sla|compliance|breach/.test(l)) return 'SLA compliance is ' + r.sla_compliance + '% with only ' + r.sla_breaches + ' breach(es). First-response time averaged 1.4 hours.';
-    if (/zte|review|tier|two/.test(l)) return 'IT tickets follow the two-tier flow: LGH IT reviews, then routes to ZTE technicians. Average ZTE turnaround is ' + (r.avg_review_hours || 3.2) + ' hours.';
-    if (/task|meeting|complete/.test(l)) return 'Meeting-task completion sits at ' + r.task_completion + '%. Of tasks generated from meetings, 96 are done and 18 remain to do.';
-    if (/csat|satisfaction|rating/.test(l)) return 'Average CSAT is ' + r.avg_csat + '/5 across ' + r.csat_responses + ' responses. Finance leads (4.7); Facilities is lowest (4.3).';
-    return 'Across ' + r.total_requests + ' requests, SLA compliance is ' + r.sla_compliance + '% and CSAT is ' + r.avg_csat + '/5. IT Support is the busiest line.';
-  }
-
   /* ---------------- motion ---------------- */
   function countAll() {
     Array.prototype.forEach.call(document.querySelectorAll('.num[data-to]'), function (el) {
@@ -324,11 +270,8 @@
     lines.push(['Avg resolve (days)', r.avg_resolve_days]);
     lines.push(['Task completion %', r.task_completion]);
     lines.push([]);
-    lines.push(['Department', 'Requests', 'SLA %', 'CSAT', 'Trend %']);
-    (r.dept_perf || []).forEach(function (d) { lines.push([d.dept, d.requests, d.sla, d.csat, d.trend]); });
-    lines.push([]);
-    lines.push(['Category', 'Requests']);
-    (r.requests_by_category || []).forEach(function (c) { lines.push([c.label, c.value]); });
+    lines.push(['Service category', 'Requests', 'CSAT']);
+    categoryRows().forEach(function (d) { lines.push([d.label, d.requests, d.csat != null ? d.csat.toFixed(1) : '']); });
     var csv = lines.map(function (row) { return row.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
     var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');

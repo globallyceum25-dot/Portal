@@ -3,8 +3,8 @@ package directory
 import "testing"
 
 func TestGenerate_Deterministic(t *testing.T) {
-	a := New(140).roster
-	b := New(140).roster
+	a := New(generate(140)).roster
+	b := New(generate(140)).roster
 	if len(a) != 140 {
 		t.Fatalf("want 140 employees, got %d", len(a))
 	}
@@ -19,7 +19,7 @@ func TestGenerate_Deterministic(t *testing.T) {
 }
 
 func TestSearch_FilterAndPaginate(t *testing.T) {
-	d := New(140)
+	d := New(generate(140))
 
 	// Page size is respected and pagination math is sane.
 	r := d.Search(Query{Page: 1, PageSize: 12})
@@ -56,7 +56,7 @@ func TestSearch_FilterAndPaginate(t *testing.T) {
 }
 
 func TestSearch_FreeText(t *testing.T) {
-	d := New(140)
+	d := New(generate(140))
 	// A query for a known designation should return matches, all relevant.
 	r := d.Search(Query{Q: "designer", PageSize: 100})
 	if r.Total == 0 {
@@ -66,5 +66,15 @@ func TestSearch_FreeText(t *testing.T) {
 		if !e.matches("designer") {
 			t.Fatalf("free-text leaked: %s / %s", e.Name, e.Designation)
 		}
+	}
+}
+
+func TestNew_EmptyRoster(t *testing.T) {
+	r := New(nil).Search(Query{Page: 1, PageSize: 12})
+	if r.Total != 0 || r.Grand != 0 || len(r.Employees) != 0 || r.Employees == nil {
+		t.Fatalf("empty directory should return an empty (non-nil) page, got %+v", r)
+	}
+	if _, ok := New(nil).Get("emp-0001"); ok {
+		t.Fatalf("empty directory returned an employee")
 	}
 }

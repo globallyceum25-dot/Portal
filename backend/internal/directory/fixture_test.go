@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Deterministic roster generation. A tiny splitmix64-style hash turns a stable
+// Test fixture only: deterministic roster generation. A tiny splitmix64-style hash turns a stable
 // index into repeatable "random" field choices, so the roster is identical on
 // every startup without persisting anything.
 

@@ -91,7 +91,7 @@ func New(cfg config.Config, s store.Store) *echo.Echo {
 	secure.GET("/queues/:queue", reqs.queue)
 
 	// Knowledge Center + Announcements (spec §4, §7).
-	content := &contentAPI{store: s, syncer: knowledge.NewSyncer(knowledge.SeedSource{}, s), notifier: notifier}
+	content := &contentAPI{store: s, syncer: knowledge.NewSyncer(knowledge.EmptySource{}, s), notifier: notifier}
 	secure.GET("/documents", content.listDocuments)
 	secure.POST("/documents/:id/read", content.confirmRead)
 	secure.GET("/announcements", content.listAnnouncements)
@@ -109,7 +109,8 @@ func New(cfg config.Config, s store.Store) *echo.Echo {
 
 	// Employee Directory (spec §"Employee Directory"). Read-only roster, visible
 	// to every authenticated user; search/filter/paginate happen server-side.
-	dirH := &directoryAPI{dir: directory.New(140)}
+	// Empty until an HRIS/Entra roster sync is configured (no sample roster).
+	dirH := &directoryAPI{dir: directory.New(nil)}
 	secure.GET("/directory", dirH.list)
 	secure.GET("/directory/:id", dirH.get)
 

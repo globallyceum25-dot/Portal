@@ -2,7 +2,7 @@
    LYCEUM CONNECT — Frontend API client
    Thin wrapper over the Go backend (Phase 0/1). Holds the JWT,
    attaches it to requests, and degrades gracefully when the
-   backend is unreachable so the static demo still works.
+   backend is unreachable.
    ============================================================ */
 (function () {
   'use strict';

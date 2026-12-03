@@ -387,6 +387,8 @@
       animation:acardIn .5s cubic-bezier(.2,.7,.3,1) both;
     }
     [data-theme="dark"] .pinned-card { background:var(--surface) !important; }
+    /* Hidden until live data supplies an Urgent announcement (beats display:grid !important above). */
+    .pinned-card[hidden] { display:none !important; }
     .pinned-media {
       position:relative; min-height:260px; overflow:hidden;
       background:linear-gradient(135deg, var(--primary), #0b1020);
@@ -469,7 +471,6 @@
       <a href="request-tracking.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span class="nav-item-text">My Requests</span>
-        <span class="nav-badge">3</span>
       </a>
 
       <div class="sidebar-section-label">Resources</div>
@@ -483,7 +484,6 @@
       <a href="announcements.html" class="nav-item active">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         <span class="nav-item-text">Announcements</span>
-        <span class="nav-badge">5</span>
       </a>
 
       <a href="employee-directory.html" class="nav-item">
@@ -509,10 +509,10 @@
 
     <div class="sidebar-footer">
       <a href="profile.html" class="sidebar-user">
-        <div class="sidebar-avatar">LT</div>
+        <div class="sidebar-avatar"></div>
         <div class="sidebar-user-info">
-          <div class="sidebar-user-name">LGH IT Test</div>
-          <div class="sidebar-user-role">IT Governance Lead</div>
+          <div class="sidebar-user-name"></div>
+          <div class="sidebar-user-role"></div>
         </div>
       </a>
     </div>
@@ -542,20 +542,14 @@
         <div class="relative">
           <button class="topbar-btn" id="notifBtn" onclick="toggleNotifications()">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="topbar-notif-dot"></span>
           </button>
           <div class="notif-dropdown" id="notifDropdown">
             <div class="notif-header">
               <span class="notif-title">Notifications</span>
-              <span class="notif-count">5</span>
+              <span class="notif-count">0</span>
             </div>
             <div class="notif-list">
-              <div class="notif-item unread">
-                <div class="notif-content">
-                  <div class="notif-text">Maintenance update: Saturday June 7</div>
-                  <div class="notif-time">2 hours ago</div>
-                </div>
-              </div>
+              <div class="notif-item" style="justify-content:center; color:var(--text-tertiary); font-size:13px">No notifications yet.</div>
             </div>
           </div>
         </div>
@@ -565,10 +559,10 @@
         </button>
 
         <a href="profile.html" class="topbar-user" id="topbarUser">
-          <div class="topbar-avatar">LT</div>
+          <div class="topbar-avatar"></div>
           <div class="topbar-user-info">
-            <div class="topbar-user-name">LGH IT Test</div>
-            <div class="topbar-user-dept">IT Governance</div>
+            <div class="topbar-user-name"></div>
+            <div class="topbar-user-dept"></div>
           </div>
         </a>
       </div>
@@ -609,22 +603,20 @@
         <!-- LEFT COLUMN: Announcements feed -->
         <div>
           
-          <!-- FEATURED / PINNED ANNOUNCEMENT -->
-          <div class="pinned-card" id="pinnedPost" data-cat="hr">
-            <div class="pinned-media">
-              <img src="https://images.unsplash.com/photo-1600880292203-757bb62b4baf?auto=format&fit=crop&w=900&h=600&q=70" alt="" onerror="this.remove()">
-            </div>
+          <!-- FEATURED / PINNED ANNOUNCEMENT
+               Hidden by default. renderPinned() fills it with the newest live
+               announcement whose priority is 'Urgent'; stays hidden otherwise. -->
+          <div class="pinned-card" id="pinnedPost" data-cat="" hidden>
+            <div class="pinned-media" id="pinnedMedia"></div>
             <div class="pinned-content">
               <span class="pinned-badge">📌 Pinned Announcement</span>
-              <div class="annc-tag" style="color:var(--primary); font-weight:800; font-size:12px; text-transform:uppercase; letter-spacing:.03em">HR Notice</div>
-              <h2 class="feed-title">Annual Performance Reviews — June 2025</h2>
-              <p class="feed-preview">
-                The annual performance evaluation cycle begins this June. All department leads are requested to coordinate with their team members for self-assessments. Initial scoring templates must be completed and submitted to the HR desk by June 30, 2025. Please review the performance guidelines in the Knowledge Center for further details on evaluation parameters.
-              </p>
+              <div class="annc-tag" id="pinnedTag" style="color:var(--primary); font-weight:800; font-size:12px; text-transform:uppercase; letter-spacing:.03em"></div>
+              <h2 class="feed-title" id="pinnedTitle"></h2>
+              <p class="feed-preview" id="pinnedPreview"></p>
               <div class="feed-meta">
-                <span class="meta-item">🕒 June 2, 2025</span>
-                <span class="meta-item">👤 HR Department</span>
-                <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="openAnnouncementModal('Annual Performance Reviews — June 2025', 'HR Notice', 'The annual performance evaluation cycle begins this June. All department leads are requested to coordinate with their team members for self-assessments. Initial scoring templates must be completed and submitted to the HR desk by June 30, 2025. Please review the performance guidelines in the Knowledge Center for further details on evaluation parameters.', 'HR Department', 'June 2, 2025')">Read Full Notice</button>
+                <span class="meta-item" id="pinnedDate"></span>
+                <span class="meta-item" id="pinnedAuthor"></span>
+                <button type="button" class="btn btn-primary btn-sm" style="margin-left:auto" id="pinnedReadBtn">Read Full Notice</button>
               </div>
             </div>
           </div>
@@ -653,105 +645,24 @@
         <!-- RIGHT COLUMN: Sidebars -->
         <div style="display:flex; flex-direction:column; gap:var(--space-5)">
 
-          <!-- Upcoming Events Widget -->
+          <!-- Events Widget: built from published "Event" announcements -->
           <div class="card">
             <div class="card-header">
               <h3 class="card-title">📅 Events Calendar</h3>
             </div>
-            <div class="card-body">
-              
-              <div class="event-widget-item">
-                <div class="event-date-box">
-                  <span class="ed-day">07</span>
-                  <span class="ed-month">Jun</span>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; color:var(--text-primary)">IT System Maintenance</div>
-                  <div style="font-size:11px; color:var(--text-secondary)">Saturday, 11:00 PM - 03:00 AM</div>
-                </div>
-              </div>
-
-              <div class="event-widget-item">
-                <div class="event-date-box" style="background:#FFE4E6">
-                  <span class="ed-day" style="color:#EF4444">10</span>
-                  <span class="ed-month">Jun</span>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; color:var(--text-primary)">Mandatory Fire Drill</div>
-                  <div style="font-size:11px; color:var(--text-secondary)">HQ Office Building, 10:00 AM</div>
-                </div>
-              </div>
-
-              <div class="event-widget-item">
-                <div class="event-date-box" style="background:#F3E8FF">
-                  <span class="ed-day" style="color:#7C3AED">15</span>
-                  <span class="ed-month">Jun</span>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; color:var(--text-primary)">Q2 All-Hands Meeting</div>
-                  <div style="font-size:11px; color:var(--text-secondary)">Auditorium / Online, 02:00 PM</div>
-                </div>
-              </div>
-
-              <div class="event-widget-item">
-                <div class="event-date-box" style="background:#FEF3C7">
-                  <span class="ed-day" style="color:#D97706">20</span>
-                  <span class="ed-month">Jun</span>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; color:var(--text-primary)">Annual Sports Day</div>
-                  <div style="font-size:11px; color:var(--text-secondary)">Lyceum Sports Ground, All Day</div>
-                </div>
-              </div>
-
-              <div class="event-widget-item">
-                <div class="event-date-box" style="background:#D1FAE5">
-                  <span class="ed-day" style="color:#10B981">30</span>
-                  <span class="ed-month">Jun</span>
-                </div>
-                <div>
-                  <div style="font-size:13px; font-weight:700; color:var(--text-primary)">Q2 Town Hall Meeting</div>
-                  <div style="font-size:11px; color:var(--text-secondary)">Virtual Stream, 11:00 AM</div>
-                </div>
-              </div>
-
+            <div class="card-body" id="eventsWidget">
+              <p style="font-size:12px; color:var(--text-tertiary); margin:0">No events announced yet.</p>
             </div>
           </div>
-
-          <!-- Photo Gallery Widget -->
+          <!-- Photo Widget: images attached to published announcements -->
           <div class="card">
             <div class="card-header">
               <h3 class="card-title">📸 Recent Photos</h3>
             </div>
-            <div class="card-body">
-              <p style="font-size:11px; color:var(--text-tertiary)">Snapshots from our corporate community events.</p>
-              
-              <div class="gallery-grid">
-                
-                <div class="gallery-item" style="background-image: linear-gradient(135deg, #3B82F6 0%, #1E40AF 100%)" onclick="viewPhoto('Sports Day Kickoff', 'linear-gradient(135deg, #3B82F6 0%, #1E40AF 100%)')">
-                  <div class="gallery-overlay"></div>
-                  <span class="gallery-title">Sports Day Kickoff</span>
-                </div>
-
-                <div class="gallery-item" style="background-image: linear-gradient(135deg, #10B981 0%, #065F46 100%)" onclick="viewPhoto('Office Redesign', 'linear-gradient(135deg, #10B981 0%, #065F46 100%)')">
-                  <div class="gallery-overlay"></div>
-                  <span class="gallery-title">Office Redesign</span>
-                </div>
-
-                <div class="gallery-item" style="background-image: linear-gradient(135deg, #F59E0B 0%, #92400E 100%)" onclick="viewPhoto('Q1 Townhall Q&A', 'linear-gradient(135deg, #F59E0B 0%, #92400E 100%)')">
-                  <div class="gallery-overlay"></div>
-                  <span class="gallery-title">Q1 Townhall Q&A</span>
-                </div>
-
-                <div class="gallery-item" style="background-image: linear-gradient(135deg, #EC4899 0%, #9D174D 100%)" onclick="viewPhoto('Staff Induction', 'linear-gradient(135deg, #EC4899 0%, #9D174D 100%)')">
-                  <div class="gallery-overlay"></div>
-                  <span class="gallery-title">Staff Induction</span>
-                </div>
-
-              </div>
+            <div class="card-body" id="galleryWidget">
+              <p style="font-size:12px; color:var(--text-tertiary); margin:0">No photos shared yet.</p>
             </div>
           </div>
-
         </div>
 
       </div>
@@ -771,29 +682,8 @@
       <button class="btn btn-ghost btn-sm btn-icon" onclick="closeModal('anncModal')">✕</button>
     </div>
     <div class="modal-body" style="padding: var(--space-6)">
-      <p style="font-size: 14px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap" id="modalAnncContent">
-        Announcement text details...
-      </p>
+      <p style="font-size: 14px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap" id="modalAnncContent"></p>
       
-      <!-- Mock Comments -->
-      <div style="margin-top:var(--space-6); border-top:1px solid var(--border); padding-top:var(--space-4)">
-        <h4 style="font-size:13px; font-weight:700; color:var(--text-secondary); margin-bottom:12px">Comments (1)</h4>
-        <div style="display:flex; gap:10px; margin-bottom:12px">
-          <div style="width:28px; height:28px; border-radius:50%; background:#7C3AED; color:#fff; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700">JW</div>
-          <div style="background:var(--bg-tertiary); border-radius:var(--radius-md); padding:8px 12px; flex:1">
-            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:600; color:var(--text-primary)">
-              <span>James Wilson (IT Support)</span>
-              <span style="color:var(--text-tertiary)">3 hrs ago</span>
-            </div>
-            <p style="font-size:12px; color:var(--text-secondary); margin-top:2px">Noted, will make sure our self-assessments are complete in time!</p>
-          </div>
-        </div>
-
-        <div style="display:flex; gap:10px">
-          <input type="text" class="form-control" style="height:34px; font-size:12px" placeholder="Add a comment...">
-          <button class="btn btn-primary btn-sm" onclick="showToast('Comment Posted', 'Your comment has been published.', 'success')">Post</button>
-        </div>
-      </div>
     </div>
   </div>
 </div>
@@ -806,7 +696,7 @@
       <button class="btn btn-ghost btn-sm btn-icon" onclick="closeModal('photoModal')">✕</button>
     </div>
     <div class="modal-body" style="padding:var(--space-4)">
-      <div id="photoModalImg" style="width:100%; height:260px; border-radius:var(--radius-lg); display:flex; align-items:center; justify-content:center; color:#fff; font-size:24px; font-weight:700">Photo Mockup</div>
+      <div id="photoModalImg" style="width:100%; height:260px; border-radius:var(--radius-lg); display:flex; align-items:center; justify-content:center; color:#fff; font-size:24px; font-weight:700; background-size:cover; background-position:center"></div>
     </div>
   </div>
 </div>
@@ -820,129 +710,34 @@
 <script src="js/data.js"></script>
 <script src="js/main.js"></script>
 <script>
-  // Feed Database
-  const announcementsData = [
-    {
-      id: 'annc-1',
-      title: 'IT System Maintenance — Saturday June 7',
-      category: 'it',
-      tag: 'IT Notice',
-      tagColor: '#7C3AED',
-      tagBg: '#F3E8FF',
-      preview: 'Please be advised that the Group IT Infrastructure department has scheduled a system maintenance window this Saturday, June 7, from 11:00 PM until 03:00 AM. During this 4-hour slot, all core network services, email forwarding, portal access, and network servers will be offline. We apologize for any inconvenience caused.',
-      date: 'June 3, 2025',
-      author: 'IT Infrastructure',
-      likes: 12,
-      comments: 3,
-      unread: true,
-      timestamp: 1748991600000
-    },
-    {
-      id: 'annc-2',
-      title: 'New Medical Insurance Policy Effective July 2025',
-      category: 'hr',
-      tag: 'HR Notice',
-      tagColor: '#0369A1',
-      tagBg: '#F0F8FD',
-      preview: 'The Group HR Board has successfully signed the new Health benefits tier policies for the 2025-2026 tenure. Effective July 1, all staff members will be enrolled in the Premium Care tier, which features lower copays, wider network hospitals, and dental updates. Information booklets will be sent out next week.',
-      date: 'June 1, 2025',
-      author: 'HR Welfare Board',
-      likes: 48,
-      comments: 8,
-      unread: false,
-      timestamp: 1748818800000
-    },
-    {
-      id: 'annc-3',
-      title: 'Fire Drill Scheduled — June 10, 2025',
-      category: 'facility',
-      tag: 'Facility Notice',
-      tagColor: '#0D9488',
-      tagBg: '#CCFBF1',
-      preview: 'In coordination with local Civil Defense, the HQ facilities team will conduct a mandatory fire drill on Tuesday, June 10, at 10:00 AM. Elevators will lock automatically, and alarms will ring. Please review the evacuation points and proceed to the designated parking lot area muster zones immediately.',
-      date: 'June 1, 2025',
-      author: 'Facilities Management',
-      likes: 8,
-      comments: 2,
-      unread: true,
-      timestamp: 1748818800000
-    },
-    {
-      id: 'annc-4',
-      title: 'Welcome to Lyceum Connect Portal!',
-      category: 'circular',
-      tag: 'Company Circular',
-      tagColor: '#475569',
-      tagBg: '#F1F5F9',
-      preview: 'We are thrilled to present Lyceum Connect, our single unified digital workplace interface. Built for seamless self-service, you can request letters, IT hardware, book rooms, explore directories, and view dashboard statistics. Share your thoughts using Lexi or submit feedback tickets.',
-      date: 'May 30, 2025',
-      author: 'Group Communications',
-      likes: 56,
-      comments: 11,
-      unread: true,
-      timestamp: 1748646000000
-    },
-    {
-      id: 'annc-5',
-      title: 'Staff Achievement Award — May 2025 Winners',
-      category: 'achievement',
-      tag: 'Achievement',
-      tagColor: '#10B981',
-      tagBg: '#D1FAE5',
-      preview: 'Join us in congratulating Fatima Al-Hassan (Finance) and Carlos Rivera (Facilities) for winning the May 2025 Staff Excellence Awards! Fatima spearheaded our budget audit and Carlos completed the main building HVAC upgrades ahead of schedule. Thank you both for your hard work!',
-      date: 'May 29, 2025',
-      author: 'Executive Office',
-      likes: 62,
-      comments: 14,
-      unread: false,
-      timestamp: 1748559600000
-    },
-    {
-      id: 'annc-6',
-      title: 'Annual Sports Day — Registration Open',
-      category: 'event',
-      tag: 'Event',
-      tagColor: '#D97706',
-      tagBg: '#FEF3C7',
-      preview: 'Registration is officially open for the Lyceum Group Annual Sports Day on June 20, 2025! Events include football tournaments, track sprints, chess championships, and relay races. Please submit your team list or individual registration forms on the Service Catalog before June 12.',
-      date: 'May 28, 2025',
-      author: 'Sports Committee',
-      likes: 29,
-      comments: 7,
-      unread: true,
-      timestamp: 1748473200000
-    },
-    {
-      id: 'annc-7',
-      title: 'Quarterly All-Hands Meeting — June 15',
-      category: 'circular',
-      tag: 'Company Circular',
-      tagColor: '#475569',
-      tagBg: '#F1F5F9',
-      preview: 'Our Q2 All-Hands meeting will be hosted by the Executive Board on June 15 at 02:00 PM. We will share details on our group expansion, academic metrics, and portal performance. The meeting will be live-streamed, and staff are welcome to submit questions beforehand to Lexi.',
-      date: 'May 27, 2025',
-      author: 'Office of the CEO',
-      likes: 31,
-      comments: 4,
-      unread: false,
-      timestamp: 1748386800000
-    },
-    {
-      id: 'annc-8',
-      title: 'Ramadan Working Hours Update',
-      category: 'hr',
-      tag: 'HR Notice',
-      tagColor: '#0369A1',
-      tagBg: '#F0F8FD',
-      preview: 'Following official ministerial announcements, the HR department has updated the working hours policies for the Holy Month of Ramadan. Regular office hours are shortened to 6 hours per day. Shift schedules will be adjusted by department heads directly.',
-      date: 'May 26, 2025',
-      author: 'HR Board',
-      likes: 42,
-      comments: 5,
-      unread: false,
-      timestamp: 1748300400000
-    }
-  ];
+  // Feed data — filled only from live sources (Supabase, or the Go backend
+  // for dev-login sessions) by the integration script below. Starts empty and
+  // must stay a mutable array: replaceFeed() swaps its contents in place.
+  const announcementsData = [];
+
+  // True until the first live load attempt finishes, so an empty feed shows
+  // "Loading…" rather than flashing the empty state.
+  let feedLoading = true;
+  function markFeedLoaded() {
+    feedLoading = false;
+    renderFeed();
+  }
+
+  // Escape helpers for values from the database.
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  // A JS string literal safe to embed in an inline on*="..." attribute.
+  function jsArg(v) { return escHtml(JSON.stringify(String(v == null ? '' : v))); }
+  // Only allow http(s) (or the page's own scheme) image URLs.
+  function safeImgUrl(u) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    try {
+      const proto = new URL(u, location.href).protocol;
+      return (proto === 'http:' || proto === 'https:' || proto === location.protocol) ? u : '';
+    } catch (e) { return ''; }
+  }
 
   let activeFilter = 'all';
   let searchQuery = '';
@@ -954,18 +749,7 @@
     document.querySelectorAll('.annc-tab').forEach(b => b.classList.remove('active'));
     tabBtn.classList.add('active');
     activeFilter = category;
-
-    // Toggle pinned post visibility
-    const pinned = document.getElementById('pinnedPost');
-    if (pinned) {
-      if (category === 'all' || pinned.getAttribute('data-cat') === category) {
-        pinned.style.display = 'block';
-      } else {
-        pinned.style.display = 'none';
-      }
-    }
-
-    renderFeed();
+    renderFeed();   // also re-evaluates the pinned card for the new category
   }
 
   function searchFeed(q) {
@@ -978,21 +762,109 @@
     renderFeed();
   }
 
-  // Per-category cover image (used when an item has no explicit image) + glyph fallback.
-  const CAT_IMAGE = {
-    hr:          'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=800&h=440&q=70',
-    it:          'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=800&h=440&q=70',
-    facility:    'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&h=440&q=70',
-    event:       'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=800&h=440&q=70',
-    achievement: 'https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=800&h=440&q=70',
-    circular:    'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=800&h=440&q=70'
-  };
+  // Cover image: only the announcement's own image — no stock photos. Glyph fallback otherwise.
+  const CAT_IMAGE = {};
+
   const CAT_ICON = { hr:'🧑‍💼', it:'🖥️', facility:'🏢', event:'📅', achievement:'🏆', circular:'📰' };
   function anncInitials(name){ var p = String(name||'').trim().split(/\s+/); return (((p[0]||'')[0]||'') + ((p[1]||'')[0]||'')).toUpperCase() || '•'; }
+  function findPost(id) { return announcementsData.find(p => String(p.id) === String(id)); }
+
+  // ---- Pinned card: newest live announcement with priority 'Urgent' ----
+  let pinnedItem = null;
+  function renderPinned() {
+    const card = document.getElementById('pinnedPost');
+    if (!card) return;
+
+    const urgent = announcementsData
+      .filter(a => String(a.priority || '').toLowerCase() === 'urgent')
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    pinnedItem = urgent[0] || null;
+
+    if (!pinnedItem) {
+      card.hidden = true;
+      card.setAttribute('data-cat', '');
+      return;
+    }
+
+    // All values go in via textContent / properties — never innerHTML.
+    card.setAttribute('data-cat', pinnedItem.category || '');
+    const tagEl = document.getElementById('pinnedTag');
+    tagEl.textContent = pinnedItem.catLabel || pinnedItem.tag || '';
+    tagEl.style.color = pinnedItem.tagColor || 'var(--primary)';
+    document.getElementById('pinnedTitle').textContent = pinnedItem.title || '';
+    document.getElementById('pinnedPreview').textContent = pinnedItem.preview || '';
+    const dateEl = document.getElementById('pinnedDate');
+    dateEl.textContent = pinnedItem.date ? '🕒 ' + pinnedItem.date : '';
+    dateEl.style.display = pinnedItem.date ? '' : 'none';   // .meta-item sets display:flex, so [hidden] wouldn't apply
+    const authorEl = document.getElementById('pinnedAuthor');
+    authorEl.textContent = pinnedItem.author ? '👤 ' + pinnedItem.author : '';
+    authorEl.style.display = pinnedItem.author ? '' : 'none';
+
+    // Cover: the announcement's own image, else the same category cover the feed card uses.
+    const media = document.getElementById('pinnedMedia');
+    const src = safeImgUrl(pinnedItem.image) || CAT_IMAGE[pinnedItem.category] || '';
+    const curImg = media.querySelector('img');
+    if (!src) {
+      if (curImg) curImg.remove();
+    } else if (!curImg || curImg.getAttribute('src') !== src) {
+      if (curImg) curImg.remove();
+      const img = document.createElement('img');
+      img.alt = '';
+      img.addEventListener('error', () => img.remove());
+      img.src = src;
+      media.appendChild(img);
+    }
+
+    card.hidden = !(activeFilter === 'all' || activeFilter === pinnedItem.category);
+  }
+
+  // Sidebar widgets come from the live feed: "Event" announcements and
+  // announcements that carry their own image. Empty → a short empty note.
+  function renderSidebar() {
+    const ev = document.getElementById('eventsWidget');
+    if (ev) {
+      const events = announcementsData.filter(a => a.category === 'event')
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 4);
+      ev.innerHTML = events.length ? events.map(a => {
+        const d = a.timestamp ? new Date(a.timestamp) : null;
+        return '<div class="event-widget-item" style="cursor:pointer" onclick="readAnnc(' + jsArg(a.id) + ')">' +
+          '<div class="event-date-box"><span class="ed-day">' + (d ? d.getDate() : '•') + '</span>' +
+          '<span class="ed-month">' + (d ? d.toLocaleDateString('en-US', { month: 'short' }) : '') + '</span></div>' +
+          '<div><div style="font-size:13px; font-weight:700; color:var(--text-primary)">' + escHtml(a.title) + '</div>' +
+          '<div style="font-size:11px; color:var(--text-secondary)">' + escHtml(a.author) + '</div></div></div>';
+      }).join('') : '<p style="font-size:12px; color:var(--text-tertiary); margin:0">No events announced yet.</p>';
+    }
+    const gal = document.getElementById('galleryWidget');
+    if (gal) {
+      const pics = announcementsData.filter(a => safeImgUrl(a.image))
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 4);
+      gal.innerHTML = pics.length ? '<div class="gallery-grid">' + pics.map(a => {
+        const u = safeImgUrl(a.image).replace(/["\\]/g, '');
+        return '<div class="gallery-item" style="background-image:url(&quot;' + escHtml(u) + '&quot;); background-size:cover; background-position:center" onclick="viewPhoto(' + jsArg(a.title) + ', ' + jsArg('center / cover no-repeat url("' + u + '")') + ')">' +
+          '<div class="gallery-overlay"></div><span class="gallery-title">' + escHtml(a.title) + '</span></div>';
+      }).join('') + '</div>'
+        : '<p style="font-size:12px; color:var(--text-tertiary); margin:0">No photos shared yet.</p>';
+    }
+  }
 
   function renderFeed() {
+    renderPinned();
+    renderSidebar();
+
     const container = document.getElementById('feedContainer');
     if (!container) return;
+
+    // Nothing at all (live source empty, or not loaded yet) — distinct from "no matches".
+    if (announcementsData.length === 0) {
+      container.innerHTML = feedLoading
+        ? '<div style="grid-column:1/-1; padding:40px; text-align:center; color:var(--text-tertiary); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-xl)">Loading announcements…</div>'
+        : '<div class="empty-state" style="grid-column:1/-1; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-xl)">' +
+            '<div class="empty-state-icon">📣</div>' +
+            '<div class="empty-state-title">No announcements yet</div>' +
+            '<div class="empty-state-desc">When news, notices or circulars are published they will appear here.</div>' +
+          '</div>';
+      return;
+    }
 
     let list = [...announcementsData];
 
@@ -1004,9 +876,9 @@
     // Filter by Search Query
     if (searchQuery) {
       list = list.filter(item =>
-        item.title.toLowerCase().includes(searchQuery) ||
-        item.preview.toLowerCase().includes(searchQuery) ||
-        item.author.toLowerCase().includes(searchQuery)
+        String(item.title || '').toLowerCase().includes(searchQuery) ||
+        String(item.preview || '').toLowerCase().includes(searchQuery) ||
+        String(item.author || '').toLowerCase().includes(searchQuery)
       );
     }
 
@@ -1023,37 +895,39 @@
     }
 
     container.innerHTML = list.map((item, i) => {
-      const isLiked = likedPosts.includes(item.id);
-      const isBookmarked = bookmarkedPosts.includes(item.id);
-      const img = item.image || CAT_IMAGE[item.category] || '';
+      const sid = String(item.id);
+      const isLiked = likedPosts.includes(sid);
+      const isBookmarked = bookmarkedPosts.includes(sid);
+      const img = safeImgUrl(item.image) || CAT_IMAGE[item.category] || '';
       const icon = CAT_ICON[item.category] || '📰';
+      const idArg = jsArg(sid);   // HTML-escaped JS string literal for inline handlers
 
       return `
-        <article class="acard" data-id="${item.id}" style="--d:${i * 55}ms; --accent:${item.tagColor}">
+        <article class="acard" data-id="${escHtml(sid)}" style="--d:${i * 55}ms; --accent:${escHtml(item.tagColor)}">
           <div class="acard-media">
             <span class="acard-fallback">${icon}</span>
-            ${img ? `<img src="${img}" alt="" onerror="this.remove()">` : ''}
-            <span class="acard-chip">${item.tag}</span>
-            ${item.unread ? `<span class="unread-dot" id="unread-dot-${item.id}" title="Unread"></span>` : ''}
+            ${img ? `<img src="${escHtml(img)}" alt="" onerror="this.remove()">` : ''}
+            <span class="acard-chip">${escHtml(item.tag)}</span>
+            ${item.unread ? `<span class="unread-dot" id="unread-dot-${escHtml(sid)}" title="Unread"></span>` : ''}
           </div>
           <div class="acard-body">
-            <h3 class="feed-title">${item.title}</h3>
-            <p class="feed-preview">${item.preview}</p>
+            <h3 class="feed-title">${escHtml(item.title)}</h3>
+            <p class="feed-preview">${escHtml(item.preview)}</p>
           </div>
           <div class="acard-foot">
             <div class="acard-by">
-              <span class="acard-ava">${anncInitials(item.author)}</span>
-              <div><span class="an">${item.author}</span><span class="ad">${item.date}</span></div>
+              <span class="acard-ava">${escHtml(anncInitials(item.author))}</span>
+              <div><span class="an">${escHtml(item.author)}</span><span class="ad">${escHtml(item.date)}</span></div>
             </div>
             <div class="acard-actions">
-              <button class="social-btn ${isLiked ? 'liked' : ''}" onclick="toggleLike('${item.id}', this)" title="Like">
-                ${isLiked ? '❤️' : '🤍'} <span class="like-count">${item.likes}</span>
+              <button class="social-btn ${isLiked ? 'liked' : ''}" onclick="toggleLike(${idArg}, this)" title="Like">
+                ${isLiked ? '❤️' : '🤍'} <span class="like-count">${Number(item.likes) || 0}</span>
               </button>
-              <button class="social-btn" onclick="openAnncComments('${item.id}')" title="Comments">💬 <span>${item.comments}</span></button>
-              <span class="bookmark-btn ${isBookmarked ? 'active' : ''}" onclick="toggleBookmark('${item.id}', this)" title="Bookmark">${isBookmarked ? '★' : '☆'}</span>
+              <button class="social-btn" onclick="openAnncComments(${idArg})" title="Comments">💬 <span>${Number(item.comments) || 0}</span></button>
+              <span class="bookmark-btn ${isBookmarked ? 'active' : ''}" onclick="toggleBookmark(${idArg}, this)" title="Bookmark">${isBookmarked ? '★' : '☆'}</span>
             </div>
           </div>
-          <button class="acard-readmore" onclick="readAnnc('${item.id}')">Read full announcement →</button>
+          <button class="acard-readmore" onclick="readAnnc(${idArg})">Read full announcement →</button>
         </article>
       `;
     }).join('');
@@ -1061,7 +935,7 @@
 
   function toggleLike(id, btn) {
     const idx = likedPosts.indexOf(id);
-    const post = announcementsData.find(p => p.id === id);
+    const post = findPost(id);
     if (!post) return;
 
     if (idx > -1) {
@@ -1095,7 +969,7 @@
   }
 
   function readAnnc(id) {
-    const post = announcementsData.find(p => p.id === id);
+    const post = findPost(id);
     if (!post) return;
 
     // Clear unread indicator
@@ -1118,7 +992,7 @@
   }
 
   function openAnncComments(id) {
-    const post = announcementsData.find(p => p.id === id);
+    const post = findPost(id);
     if (!post) return;
     openAnnouncementModal(post.title, post.tag, post.preview, post.author, post.date);
   }
@@ -1134,11 +1008,17 @@
     document.getElementById('photoModalTitle').textContent = title;
     const viewImg = document.getElementById('photoModalImg');
     viewImg.style.background = bgGradient;
-    viewImg.textContent = title;
+    viewImg.textContent = '';
     openModal('photoModal');
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    // One listener for the pinned card; it reads whichever item renderPinned() chose.
+    const pinnedBtn = document.getElementById('pinnedReadBtn');
+    if (pinnedBtn) pinnedBtn.addEventListener('click', () => {
+      if (!pinnedItem) return;
+      openAnnouncementModal(pinnedItem.title, pinnedItem.tag, pinnedItem.preview, pinnedItem.author, pinnedItem.date);
+    });
     renderFeed();
   });
 </script>
@@ -1146,15 +1026,22 @@
 <!-- ===== LIVE BACKEND INTEGRATION (Phase 2 announcements) ===== -->
 <script>
 (function () {
-  if (!window.LC) return;
+  // js/api.js (window.LC, Go backend) is optional here: its absence must not
+  // block the Supabase path. Every LC use below is guarded by hasLC().
+  var hasLC = function () { return !!window.LC; };
+  var hasGoToken = function () { return hasLC() && !!LC.token(); };
+  var isAdminRole = function (r) { return r === 'company_admin' || r === 'group_super_admin'; };
 
+  var CATS = ['hr', 'it', 'facility', 'event', 'achievement', 'circular'];
   var catKey = function (c) {
-    c = (c || '').toLowerCase();
-    if (c.indexOf('hr') > -1) return 'hr';
-    if (c.indexOf('it') > -1 || c.indexOf('maintenance') > -1 || c.indexOf('emergency') > -1) return 'it';
-    if (c.indexOf('facility') > -1) return 'facility';
-    if (c.indexOf('event') > -1) return 'event';
+    c = String(c || '').toLowerCase().trim();
+    if (CATS.indexOf(c) > -1) return c;
+    // Order matters: "facility" contains "it", so test it before IT.
+    if (c.indexOf('facilit') > -1) return 'facility';
     if (c.indexOf('achievement') > -1) return 'achievement';
+    if (c.indexOf('event') > -1) return 'event';
+    if (/\bhr\b/.test(c) || c.indexOf('human resource') > -1) return 'hr';
+    if (/\bit\b/.test(c) || c.indexOf('maintenance') > -1 || c.indexOf('emergency') > -1) return 'it';
     return 'circular';
   };
   var colorFor = function (cat, priority) {
@@ -1166,42 +1053,59 @@
 
   var CAT_LABEL = { hr: 'HR Notice', it: 'IT Notice', facility: 'Facility Notice', event: 'Event', achievement: 'Achievement', circular: 'Circular' };
   function map(a) {
-    var cat = catKey(a.category), col = colorFor(cat, a.priority);
-    return { id: a.id, title: a.title, category: cat,
-      tag: (a.priority === 'Urgent' ? '⚠ ' : '') + (CAT_LABEL[cat] || 'Notice'),
+    var cat = catKey(a.category);
+    var priority = String(a.priority || '').toLowerCase() === 'urgent' ? 'Urgent' : (a.priority || null);
+    var col = colorFor(cat, priority);
+    return { id: a.id, title: a.title || '', category: cat, priority: priority,
+      catLabel: CAT_LABEL[cat] || 'Notice',
+      tag: (priority === 'Urgent' ? '⚠ ' : '') + (CAT_LABEL[cat] || 'Notice'),
       tagColor: col[0], tagBg: col[1], preview: a.body || '', date: fmt(a.created_at),
       author: a.author_name || 'Admin', likes: 0, comments: 0, unread: !a.read,
       image: a.image_url || '',
       timestamp: new Date(a.created_at).getTime() || 0 };
   }
 
+  // Replace the feed with live rows — including an empty list, which renders
+  // the "No announcements yet" state (never sample data).
   function replaceFeed(mapped) {
-    if (!mapped.length || typeof announcementsData === 'undefined') return false;
+    if (typeof announcementsData === 'undefined') return false;
     announcementsData.length = 0;
-    Array.prototype.push.apply(announcementsData, mapped);
-    if (typeof renderFeed === 'function') renderFeed();
+    Array.prototype.push.apply(announcementsData, mapped || []);
+    if (typeof markFeedLoaded === 'function') markFeedLoaded();
+    else if (typeof renderFeed === 'function') renderFeed();
     return true;
   }
 
   async function load() {
-    // 1) Supabase — live announcements when signed in with a real session.
+    var fromSupabase = false, goUp = false;
     try {
-      if (window.LCData) {
-        var d = await window.LCData.announcements();
-        if (d.source === 'supabase' && replaceFeed(d.rows.map(map))) return;
+      // 1) Supabase — with a real session the source is always 'supabase',
+      //    and the (possibly empty) rows are the truth.
+      try {
+        if (window.LCData) {
+          var d = await window.LCData.announcements();
+          if (d && d.source === 'supabase') { replaceFeed((d.rows || []).map(map)); fromSupabase = true; }
+        }
+      } catch (e) { console.warn('announcements supabase', e); }
+
+      // 2) Go backend (dev-login sessions) — feed only when Supabase didn't answer;
+      //    reachability also decides whether a Go-backend admin can publish.
+      if (hasGoToken()) goUp = await LC.health();
+      if (!fromSupabase && goUp) {
+        try {
+          var r = await LC.get('/api/announcements');
+          replaceFeed(((r && r.announcements) || []).map(map));
+        } catch (e) { console.warn('announcements', e); }
       }
-    } catch (e) { console.warn('announcements supabase', e); }
+    } finally {
+      // No source answered (or one failed): leave "Loading…" for the empty state.
+      if (typeof markFeedLoaded === 'function' && feedLoading) markFeedLoaded();
+    }
 
-    // 2) Go backend (dev-login sessions).
-    if (!LC.token() || !(await LC.health())) return;
-    try {
-      var r = await LC.get('/api/announcements');
-      replaceFeed((r.announcements || []).map(map));
-    } catch (e) { console.warn('announcements', e); }
-
-    // Show the admin publish button for Go-backend admins OR Supabase admins.
-    var role = (LC.claims() || {}).role;
-    var admin = role === 'company_admin' || role === 'group_super_admin';
+    // 3) Admin check — ALWAYS runs, whichever source (if any) served the feed.
+    //    Go-backend admin (JWT claims, backend reachable) OR Supabase admin (profiles.role).
+    var role = hasGoToken() ? ((LC.claims() || {}).role || null) : null;
+    var admin = goUp && isAdminRole(role);
     if (!admin && window.LCData) { try { admin = await window.LCData.isAdmin(); } catch (e) { } }
     if (admin) addPublish(role);
   }
@@ -1210,31 +1114,40 @@
     if (document.getElementById('lc-publish-btn')) return;
     var btn = document.createElement('button');
     btn.id = 'lc-publish-btn';
+    btn.type = 'button';
     btn.className = 'btn btn-primary';
     btn.textContent = '+ New announcement';
     btn.style.cssText = 'position:fixed;right:24px;bottom:24px;z-index:500;box-shadow:var(--shadow-lg)';
-    btn.onclick = async function () {
+    btn.addEventListener('click', async function () {
       var title = prompt('Announcement title:'); if (!title) return;
       var body = prompt('Body:') || '';
       var priority = prompt('Priority: Normal / Important / Urgent', 'Normal') || 'Normal';
       var category = prompt('Category (HR / IT / Facility / Event / Achievement / Circular):', 'Event') || 'Event';
-      var image = prompt('Image URL (optional — leave blank to use a category image):', '') || '';
+      var image = (prompt('Image URL (optional):', '') || '').trim();
 
-      // Prefer Supabase when signed in with a real session.
+      // Prefer Supabase when signed in with a real session (works with no Go backend).
       try {
         if (window.LCData && await window.LCData.live()) {
-          var res = await window.LCData.createAnnouncement({ title: title, body: body, priority: priority, category: category, image_url: image, published: true });
-          if (res.error) throw new Error(res.error.message);
-          await load();
+          var res = await window.LCData.createAnnouncement({
+            title: title, body: body,
+            priority: /^\s*urgent\s*$/i.test(priority) ? 'Urgent' : null,   // schema: 'Urgent' or null
+            category: catKey(category),
+            image_url: image || null,
+            published: true
+          });
+          if (res && res.error) throw new Error(res.error.message);
+          await load();   // refresh the feed (and pinned card) from Supabase
+          if (typeof showToast === 'function') showToast('Announcement published', '', 'success');
           return;
         }
       } catch (e) { alert('Publish failed: ' + (e.message || e)); return; }
 
       // Fallback: Go backend.
+      if (!hasLC()) { alert('Publish failed: not signed in.'); return; }
       var scope = role === 'group_super_admin' ? 'group' : 'company';
       try { await LC.post('/api/announcements', { title: title, body: body, priority: priority, scope: scope, category: category }); await load(); }
-      catch (e) { alert('Publish failed: ' + e.message); }
-    };
+      catch (e) { alert('Publish failed: ' + (e.message || e)); }
+    });
     document.body.appendChild(btn);
   }
 

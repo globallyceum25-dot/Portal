@@ -31,7 +31,7 @@ func main() {
 	defer s.Close()
 
 	// Prime the Knowledge Center with the initial document sync (spec §4).
-	if n, err := knowledge.NewSyncer(knowledge.SeedSource{}, s).Sync(context.Background()); err != nil {
+	if n, err := knowledge.NewSyncer(knowledge.EmptySource{}, s).Sync(context.Background()); err != nil {
 		log.Printf("knowledge sync failed: %v", err)
 	} else {
 		log.Printf("knowledge: %d documents cached", n)

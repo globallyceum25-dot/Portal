@@ -1,8 +1,8 @@
 /* ============================================================
    LYCEUM CONNECT — Company Performance modal
    Opened from the Company Hierarchy (window.openCompanyPerformance).
-   Two tabs: an Overview performance dashboard (deterministic
-   per-company analytics via LCCharts) and a Processes tab with
+   Two tabs: an Overview (no performance data source is connected
+   yet, so it shows an empty state — no invented figures) and a Processes tab with
    international-standard cross-functional SWIMLANE diagrams
    (BPMN-style: lanes = departments, staged steps, connectors
    with arrowheads, sequential reveal + draw-in animation).
@@ -12,7 +12,7 @@
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var overlay, modal, current, activeTab = 'overview', activeProc = 'onboarding';
 
-  /* ---------- deterministic data ---------- */
+  /* ---------- helpers ---------- */
   function h(x) { x = (x ^ (x >>> 16)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; x = (x ^ (x >>> 13)) >>> 0; x = Math.imul(x, 3266489917) >>> 0; return (x ^ (x >>> 16)) >>> 0; }
   function sh(s) { var x = 0; s = String(s); for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; return x; }
   function initials(name) {
@@ -20,44 +20,6 @@
     return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase();
   }
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-
-  function data(node) {
-    var b = h(sh(node.id));
-    var rnd = function (sh2, min, max) { return min + ((h(b + sh2) >>> 3) % (max - min + 1)); };
-    var employees = rnd(1, 120, 1200);
-    var permanent = Math.round(employees * (0.55 + rnd(2, 0, 20) / 100));
-    var contract = Math.round((employees - permanent) * 0.7);
-    var probation = employees - permanent - contract;
-    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    var work = months.map(function (m, i) { return { date: m, value: 30 + (h(b + 40 + i) % 55) }; });
-    var over = months.map(function (m, i) { return { date: m, value: 8 + (h(b + 80 + i) % 26) }; });
-    var projects = ['Redesign Finance App', 'Cloud Migration', 'Brand Refresh 2026', 'Mobile App Launch', 'ERP Rollout', 'Data Platform', 'Customer Portal'];
-    var first = ['Nicole', 'Fernando', 'Amara', 'Ravi', 'Sofia', 'Omar', 'Mei', 'Leah'];
-    var last = ['Foster', 'Agaro', 'Okafor', 'Sharma', 'Rossi', 'Khalid', 'Chen', 'Bell'];
-    var pm = first[b % first.length] + ' ' + last[(b >>> 3) % last.length];
-    var lead = first[(b >>> 6) % first.length] + ' ' + last[(b >>> 9) % last.length];
-    return {
-      employees: employees,
-      payroll: Math.round(employees * (0.86 + rnd(3, 0, 12) / 100)),
-      attendance: rnd(4, 61, 96),
-      applicants: rnd(5, 3, 40),
-      empUp: rnd(6, 4, 22), payUp: rnd(7, 3, 18), attnDown: rnd(8, 3, 12), appUp: rnd(9, 5, 20),
-      work: work, over: over,
-      rating: rnd(10, 78, 96),
-      employment: [{ label: 'Permanent', value: permanent }, { label: 'Contract', value: contract }, { label: 'Probation', value: Math.max(1, probation) }],
-      annualLeave: rnd(11, 24, 40), sickLeave: rnd(12, 40, 90),
-      project: { name: projects[b % projects.length], pm: pm, lead: lead, progress: rnd(13, 35, 92), due: 'Oct 24, 2026' },
-      topPerf: [
-        { n: pm, v: rnd(14, 70, 98) }, { n: lead, v: rnd(15, 60, 95) },
-        { n: first[(b >>> 12) % first.length] + ' ' + last[(b >>> 2) % last.length], v: rnd(16, 55, 90) }
-      ],
-      notes: [
-        { t: 'Quarterly OKR review', d: 'Due in 3 days', c: '#EAB308' },
-        { t: 'Client demo — ' + projects[(b >>> 1) % projects.length], d: 'Scheduled', c: '#4F6EF7' },
-        { t: 'Hiring drive kickoff', d: 'This week', c: '#22C55E' }
-      ]
-    };
-  }
 
   /* ---------- open / close ---------- */
   function ensure() {
@@ -133,54 +95,21 @@
 
   /* ---------- Overview ---------- */
   function renderOverview(node) {
-    var d = data(node);
-    var kpis = [
-      { ic: '👥', bg: 'rgba(79,110,247,.14)', name: 'Total Employees', val: d.employees, sub: '<span class="cp-trend up">▲ ' + d.empUp + '%</span> vs last quarter' },
-      { ic: '💳', bg: 'rgba(34,197,94,.14)', name: 'Payroll Processed', val: d.payroll, sub: '<span class="cp-trend up">▲ ' + d.payUp + '%</span> on schedule' },
-      { ic: '🗓️', bg: 'rgba(234,179,8,.16)', name: 'Attendance', val: d.attendance + '%', sub: '<span class="cp-trend down">▼ ' + d.attnDown + '%</span> vs last month' },
-      { ic: '📥', bg: 'rgba(167,139,250,.16)', name: 'Job Applicants', val: d.applicants + 'K', sub: '<span class="cp-trend up">▲ ' + d.appUp + '%</span> this cycle' }
-    ];
-    var kpiHtml = kpis.map(function (k, i) {
-      return '<div class="cp-kpi" style="--i:' + i + '"><div class="cp-kpi-top"><div class="cp-kpi-ic" style="background:' + k.bg + '">' + k.ic + '</div><div class="cp-kpi-name">' + k.name + '</div></div>' +
-        '<div class="cp-kpi-val" data-count="' + parseFloat(k.val) + '" data-suffix="' + String(k.val).replace(/[0-9.]/g, '') + '">0</div><div class="cp-kpi-sub">' + k.sub + '</div></div>';
-    }).join('');
-
-    var empTotal = d.employment.reduce(function (a, e) { return a + e.value; }, 0);
-    var perfRows = d.topPerf.map(function (p, i) {
-      return '<div class="cp-emp-row"><div class="cp-emp-av" style="background:hsl(' + ((i * 90 + 200) % 360) + ',60%,55%)">' + initials(p.n) + '</div>' +
-        '<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;color:var(--text-primary)">' + esc(p.n) + '</div>' +
-        '<div class="cp-emp-bar"><i data-w="' + p.v + '" style="background:hsl(' + ((i * 90 + 200) % 360) + ',70%,55%)"></i></div></div>' +
-        '<span style="font-size:12px;font-weight:700;color:var(--text-primary)">' + p.v + '%</span></div>';
-    }).join('');
-
+    // No HR / payroll / project data is connected for group companies yet.
+    // Show what we actually know (from the hierarchy) and an honest empty state.
+    var facts = [];
+    if (node.sub) facts.push(['Part of', node.sub]);
+    if (node.website) facts.push(['Website', node.website.replace(/^https?:\/\//, '').replace(/\/$/, '')]);
     overlay.querySelector('#cpOverview').innerHTML =
-      '<div class="cp-kpis">' + kpiHtml + '</div>' +
-      '<div class="cp-grid">' +
-        '<div class="cp-card cc-4" style="--i:0">' +
-          '<div class="cp-card-h"><span class="cp-card-t">Current Project</span><span class="cp-card-s" style="color:var(--warning-dark);background:var(--warning-light);padding:3px 9px;border-radius:99px;font-weight:700">In Progress</span></div>' +
-          '<div class="cp-proj-name">' + esc(d.project.name) + '</div>' +
-          '<div class="cp-proj-row"><div><div class="cp-proj-k">Manager</div><div class="cp-proj-v">' + esc(d.project.pm) + '</div></div><div><div class="cp-proj-k">Design Lead</div><div class="cp-proj-v">' + esc(d.project.lead) + '</div></div></div>' +
-          '<div class="cp-proj-k">Progress · Due ' + d.project.due + '</div><div class="cp-progress"><i data-w="' + d.project.progress + '"></i></div>' +
-        '</div>' +
-        '<div class="cp-card cc-8" style="--i:1"><div class="cp-card-h"><span class="cp-card-t">Member Work Hours</span><span class="cp-card-s">Monthly · hrs</span></div><div id="cpWork"></div>' +
-          '<div class="cp-legend"><span class="cp-leg"><i style="background:#4F6EF7"></i>Work time</span><span class="cp-leg"><i style="background:#22C55E"></i>Overtime</span></div></div>' +
-        '<div class="cp-card cc-4" style="--i:2"><div class="cp-card-h"><span class="cp-card-t">Employee Performance</span></div>' +
-          '<div style="display:flex;align-items:baseline;gap:10px"><span class="cp-rating-big" data-count="' + d.rating + '" data-suffix="%">0%</span><span class="cp-card-s">avg. quality &amp; punctuality</span></div>' + perfRows + '</div>' +
-        '<div class="cp-card cc-4" style="--i:3"><div class="cp-card-h"><span class="cp-card-t">Employment Status</span></div><div id="cpEmp"></div></div>' +
-        '<div class="cp-card cc-4" style="--i:4"><div class="cp-card-h"><span class="cp-card-t">Leave Summary</span></div>' +
-          '<div class="cp-leave"><div class="cp-leave-box"><div class="cp-leave-n">' + d.annualLeave + ' Days</div><div class="cp-leave-l">Annual leave</div><div class="cp-leave-btn">Request →</div></div>' +
-          '<div class="cp-leave-box"><div class="cp-leave-n">' + d.sickLeave + ' Days</div><div class="cp-leave-l">Sick leave pool</div><div class="cp-leave-btn">Request →</div></div></div>' +
-          '<div class="cp-card-s" style="margin-top:12px">Employees on approved leave today: <b style="color:var(--text-primary)">' + (empTotal ? Math.round(empTotal * 0.04) : 0) + '</b></div></div>' +
-        '<div class="cp-card cc-12" style="--i:5"><div class="cp-card-h"><span class="cp-card-t">Notes &amp; Upcoming</span></div>' +
-          d.notes.map(function (n) { return '<div class="cp-note"><span class="cp-note-dot" style="background:' + n.c + '"></span><div><div class="cp-note-t">' + esc(n.t) + '</div><div class="cp-note-d">' + esc(n.d) + '</div></div></div>'; }).join('') + '</div>' +
+      '<div class="cp-card cc-12" style="--i:0;text-align:center;padding:40px 24px">' +
+        '<div style="font-size:34px;margin-bottom:10px">📊</div>' +
+        '<div class="cp-card-t" style="font-size:16px;margin-bottom:6px">No performance data yet</div>' +
+        '<div class="cp-card-s" style="max-width:440px;margin:0 auto;line-height:1.55">Headcount, payroll, attendance, leave and project figures for ' +
+          esc(node.name) + ' will appear here once its HR and project systems are connected to the portal.</div>' +
+        (facts.length ? '<div style="display:flex;gap:28px;justify-content:center;flex-wrap:wrap;margin-top:22px">' + facts.map(function (f) {
+          return '<div><div class="cp-proj-k">' + esc(f[0]) + '</div><div class="cp-proj-v">' + esc(f[1]) + '</div></div>';
+        }).join('') + '</div>' : '') +
       '</div>';
-
-    // charts (LCCharts is loaded on the page)
-    if (window.LCCharts) {
-      overlay.querySelector('#cpWork').innerHTML = LCCharts.line(d.work, {});
-      // overlay a second (overtime) line by drawing donut for employment instead
-      overlay.querySelector('#cpEmp').innerHTML = LCCharts.donut(d.employment, { centerLabel: 'staff', colorFn: function (l) { return { Permanent: '#4F6EF7', Contract: '#22D3EE', Probation: '#F59E0B' }[l] || '#4F6EF7'; } });
-    }
     overlay.querySelector('#cpOverview').dataset.ready = '1';
   }
 
@@ -249,42 +178,10 @@
   };
   var STCOL = { start: '#22C55E', task: '#4F6EF7', decision: '#EAB308', end: '#EF4444' };
 
-  // People assigned to each step, drawn from the lane's department. Deterministic
-  // per (company, step) so the roster is stable every time.
-  var FIRST = ['Nicole', 'Fernando', 'Amara', 'Ravi', 'Sofia', 'Omar', 'Mei', 'Leah', 'Yusuf', 'Priya', 'Marcus', 'Hana', 'David', 'Aisha', 'Noor', 'James', 'Carlos', 'Zara', 'Elena', 'Kofi'];
-  var LAST = ['Foster', 'Agaro', 'Okafor', 'Sharma', 'Rossi', 'Khalid', 'Chen', 'Bell', 'Silva', 'Patel', 'Thompson', 'Wilson', 'Mendez', 'Costa', 'Mensah', 'Lee', 'Warren', 'Fox', 'Jones', 'Cooper'];
-  var LANE_TITLES = {
-    'HR': ['HR Officer', 'HR Business Partner', 'People Ops Specialist'],
-    'IT': ['IT Support Analyst', 'Systems Engineer', 'IT Administrator'],
-    'Hiring Manager': ['Department Manager', 'Team Lead'],
-    'New Hire': ['New Employee'],
-    'Requester': ['Requesting Officer', 'Budget Owner'],
-    'Procurement': ['Procurement Officer', 'Sourcing Specialist'],
-    'Finance': ['Finance Officer', 'Financial Analyst', 'Accounts Payable Clerk'],
-    'Vendor': ['Vendor Account Manager', 'Supplier Representative'],
-    'Customer': ['Customer Contact'],
-    'Support L1': ['Support Agent', 'Service Desk Analyst'],
-    'Engineering': ['Software Engineer', 'DevOps Engineer'],
-    'QA': ['QA Engineer', 'Test Analyst']
-  };
-  function personPhoto(seed) { var s = String(seed), x = 0; for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; var g = (x % 2) ? 'women' : 'men'; if (window.lcPhoto) return window.lcPhoto(s, g, 160); return 'https://randomuser.me/api/portraits/' + g + '/' + (x % 100) + '.jpg'; }
-  function assignees(company, step) {
-    var base = h(sh((company && company.id || 'x') + ':' + step.id));
-    var titles = LANE_TITLES[step.lane] || ['Team Member'];
-    var singles = { 'New Hire': 1, 'Customer': 1 };
-    var n = singles[step.lane] || (1 + ((base >>> 2) % 3));
-    var used = {}, out = [];
-    for (var i = 0; i < n; i++) {
-      var v = h(base + (i + 1) * 0x9E3779B1);
-      var fn = FIRST[v % FIRST.length], ln = LAST[(v >>> 5) % LAST.length];
-      if (used[fn + ln]) ln = LAST[(v >>> 9) % LAST.length];
-      used[fn + ln] = 1;
-      var email = (fn + '.' + ln).toLowerCase() + '@lyceum.edu';
-      var phone = '+968 24' + (10 + (v % 80)) + ' ' + (1000 + ((v >>> 3) % 9000));
-      out.push({ name: fn + ' ' + ln, title: titles[(v >>> 8) % titles.length], dept: step.lane, email: email, phone: phone, initials: (fn[0] + ln[0]).toUpperCase(), hue: v % 360, seed: email });
-    }
-    return out;
-  }
+  // People assigned to each step. There is no real per-company roster for
+  // these generic processes yet, so no one is shown (no invented names).
+  function personPhoto() { return ''; }
+  function assignees() { return []; }
   function assigneeChip(people) {
     if (!people.length) return '';
     var av = people.slice(0, 2).map(function (p) { return '<span class="ba-av" style="background:hsl(' + p.hue + ',58%,55%)">' + esc(p.initials) + '<img src="' + personPhoto(p.seed) + '" onerror="this.remove()"></span>'; }).join('');
@@ -338,7 +235,7 @@
     pop.innerHTML =
       '<div class="bpp-head"><div><div class="bpp-title">' + esc(step.title) + '</div><div class="bpp-sub">' + esc(step.lane) + ' · ' + kind + ' · ' + people.length + ' assigned</div></div>' +
         '<button class="bpp-x" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
-      '<div class="bpp-list">' + people.map(function (p) {
+      '<div class="bpp-list">' + (people.length ? '' : '<div class="bpp-role" style="padding:10px 2px">No one is assigned to this step yet.</div>') + people.map(function (p) {
         return '<div class="bpp-person"><span class="bpp-av" style="background:hsl(' + p.hue + ',58%,52%)">' + esc(p.initials) + '<img src="' + personPhoto(p.seed) + '" onerror="this.remove()"></span>' +
           '<div class="bpp-info"><div class="bpp-name">' + esc(p.name) + '</div><div class="bpp-role">' + esc(p.title) + '</div>' +
             '<div class="bpp-contact"><span class="bpp-c"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>' + esc(p.email) + '</span>' +

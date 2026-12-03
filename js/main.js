@@ -134,17 +134,21 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // ---- Global Search ----
+// Escape text before it goes into innerHTML.
+function lcEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
 const searchData = [
   { type: 'service', name: 'Raise IT Ticket', desc: 'IT Department', url: 'request-form.html?service=it-ticket' },
   { type: 'service', name: 'Service Letter Request', desc: 'Human Resources', url: 'request-form.html?service=service-letter' },
   { type: 'service', name: 'Facility Request', desc: 'Group Facility Management', url: 'request-form.html?service=facility' },
   { type: 'service', name: 'Password Reset', desc: 'IT Department', url: 'request-form.html?service=password' },
   { type: 'service', name: 'Asset Request', desc: 'IT Department', url: 'request-form.html?service=asset' },
-  { type: 'employee', name: 'Sudaraka Perera', desc: 'IT Governance Lead · IT Governance', url: 'employee-directory.html' },
-  { type: 'employee', name: 'Raj Patel', desc: 'IT Manager · Information Technology', url: 'employee-directory.html' },
-  { type: 'document', name: 'Employee Handbook 2025', desc: 'HR Policy', url: 'knowledge-center.html' },
-  { type: 'document', name: 'IT Security Policy', desc: 'IT Policy', url: 'knowledge-center.html' },
-  { type: 'document', name: 'Leave Policy', desc: 'HR Policy', url: 'knowledge-center.html' },
+  { type: 'page', name: 'Employee Directory', desc: 'Find colleagues', url: 'employee-directory.html' },
+  { type: 'page', name: 'Tasks', desc: 'Your action items', url: 'tasks.html' },
+  { type: 'page', name: 'Meeting Transcriber', desc: 'Record and transcribe meetings', url: 'meeting-transcription.html' },
+  { type: 'page', name: 'Announcements', desc: 'Company news', url: 'announcements.html' },
   { type: 'page', name: 'Service Catalog', desc: 'Browse all services', url: 'service-catalog.html' },
   { type: 'page', name: 'My Requests', desc: 'Track your requests', url: 'request-tracking.html' },
   { type: 'page', name: 'Knowledge Center', desc: 'Policies and documents', url: 'knowledge-center.html' },
@@ -186,8 +190,8 @@ function initSearch() {
           <span style="font-size:16px">${typeLabels[item.type]}</span>
         </div>
         <div>
-          <div class="search-result-name">${item.name}</div>
-          <div class="search-result-sub">${item.desc}</div>
+          <div class="search-result-name">${lcEsc(item.name)}</div>
+          <div class="search-result-sub">${lcEsc(item.desc)}</div>
         </div>
       </a>
     `).join('');
@@ -422,27 +426,118 @@ document.addEventListener('keydown', function(e) {
   }
 });
 
-// Apply the profile saved on the Profile page (name + avatar initials)
-// across every page's sidebar, topbar and dashboard greeting.
+// ---- Signed-in identity -------------------------------------------------
+// One identity object for every page: { name, first, last, initials, role,
+// roleKey, dept, email, source }. Sources, in order of precedence:
+//   1. Supabase session (+ the user's row in public.profiles)   — async
+//   2. Go backend session JWT (dev-login / SSO)                  — sync
+// The name saved on the Profile page (localStorage 'lc-profile') is layered
+// on top only when it was saved by the same account. Pages can read
+// window.LCIdentity or listen for the 'lc-identity' event.
+const LC_ROLE_WORDS = { lgh: 'LGH', it: 'IT', zte: 'ZTE', hod: 'HOD', dept: 'Department' };
+
+function lcRoleLabel(roleKey) {
+  return (roleKey || '').split('_').filter(Boolean)
+    .map(w => LC_ROLE_WORDS[w] || (w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
+function lcStoredProfile() {
+  try { return JSON.parse(localStorage.getItem('lc-profile') || '{}') || {}; } catch (e) { return {}; }
+}
+
+function lcBuildIdentity(name, email, roleKey, dept, source) {
+  email = (email || '').trim();
+  name = (name || '').trim();
+  // A full_name that is just the email address isn't a name — use the local part.
+  if (!name || name.indexOf('@') > 0) {
+    name = (name || email).split('@')[0].replace(/[._]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+  }
+  if (!name) return null;
+  let parts = name.split(/\s+/);
+  let first = parts[0];
+  let last = parts.slice(1).join(' ');
+
+  // The user's own edits from the Profile page win, but only for their account.
+  const saved = lcStoredProfile();
+  if (email && saved.email && saved.email.toLowerCase() === email.toLowerCase() && (saved.firstNameVal || saved.lastNameVal)) {
+    first = (saved.firstNameVal || '').trim();
+    last = (saved.lastNameVal || '').trim();
+    name = (first + ' ' + last).trim();
+    parts = name.split(/\s+/);
+  }
+  const initials = ((parts[0] || '').charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
+  return { name: name, first: first, last: last, initials: initials, role: lcRoleLabel(roleKey), roleKey: roleKey || '', dept: dept || '', email: email, source: source };
+}
+
+// Backend session: decode (not verify) the JWT payload. Done here rather than
+// via js/api.js because not every page loads the API client.
+function lcSessionIdentity() {
+  let c;
+  try {
+    const t = localStorage.getItem('lc-token') || '';
+    if (!t) return null;
+    const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    c = JSON.parse(decodeURIComponent(escape(atob(p))));
+  } catch (e) { return null; }
+  if (!c || (c.exp && c.exp * 1000 < Date.now())) return null;
+  return lcBuildIdentity(c.name, c.email, c.role, '', 'backend');
+}
+window.lcSessionIdentity = lcSessionIdentity;
+
+// Supabase session: name/role/department come from public.profiles, falling
+// back to the auth user's metadata when the row can't be read.
+async function lcSupabaseIdentity() {
+  const sb = window.LCSupabaseReady ? await window.LCSupabaseReady : null;
+  if (!sb) return null;
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch (e) { return null; }
+  if (!session || !session.user) return null;
+  const user = session.user;
+  let p = null;
+  try {
+    p = (await sb.from('profiles').select('full_name, role, department').eq('id', user.id).maybeSingle()).data;
+  } catch (e) { /* profile unreadable — fall back to auth metadata */ }
+  const meta = user.user_metadata || {};
+  return lcBuildIdentity((p && p.full_name) || meta.full_name || meta.name || '', user.email,
+    (p && p.role) || 'employee', (p && p.department) || '', 'supabase');
+}
+
+function lcApplyIdentity(id) {
+  if (!id) return false;
+  document.querySelectorAll('.sidebar-user-name, .topbar-user-name').forEach(el => { el.textContent = id.name; });
+  document.querySelectorAll('.sidebar-avatar, .topbar-avatar').forEach(el => { el.textContent = id.initials; });
+  if (id.role) document.querySelectorAll('.sidebar-user-role').forEach(el => { el.textContent = id.role; });
+  if (id.dept || id.role) document.querySelectorAll('.topbar-user-dept').forEach(el => { el.textContent = id.dept || id.role; });
+  ['welcomeUserName', 'firstName'].forEach(k => { const el = document.getElementById(k); if (el) el.textContent = id.first; });
+  window.LCIdentity = id;
+  document.dispatchEvent(new CustomEvent('lc-identity', { detail: id }));
+  return true;
+}
+
+// No account identity (offline demo gate): show the locally saved profile name.
 function applyStoredProfile() {
-  let p;
-  try { p = JSON.parse(localStorage.getItem('lc-profile') || '{}'); } catch (e) { p = {}; }
-  if (!p || (!p.firstNameVal && !p.lastNameVal)) return;
-
-  const first = (p.firstNameVal || 'LGH IT').trim();
-  const last = (p.lastNameVal || 'Test').trim();
-  const full = `${first} ${last}`.trim();
+  const p = lcStoredProfile();
+  if (!p.firstNameVal && !p.lastNameVal) return;
+  const first = (p.firstNameVal || '').trim();
+  const last = (p.lastNameVal || '').trim();
+  const full = (first + ' ' + last).trim();
   const initials = ((first.charAt(0) || '') + (last.charAt(0) || '')).toUpperCase();
-
   document.querySelectorAll('.sidebar-user-name, .topbar-user-name').forEach(el => { el.textContent = full; });
   document.querySelectorAll('.sidebar-avatar, .topbar-avatar').forEach(el => { el.textContent = initials; });
   const welcome = document.getElementById('welcomeUserName');
   if (welcome) welcome.textContent = first;
 }
 
+function applyAccountIdentity() {
+  // Paint the backend identity straight away (sync), then let a Supabase
+  // session — real auth — take over once the client has loaded.
+  if (!lcApplyIdentity(lcSessionIdentity())) applyStoredProfile();
+  lcSupabaseIdentity().then(id => { if (id) lcApplyIdentity(id); }).catch(() => {});
+}
+
 // ---- Init ----
 document.addEventListener('DOMContentLoaded', function() {
-  applyStoredProfile();
+  applyAccountIdentity();
   initSearch();
   initTabs();
   initDropdowns();
@@ -465,190 +560,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Render tasks widget if on index.html
   if (currentPage === 'index.html' || currentPage === '') {
-    seedSampleTasks();
     renderDashboardTasks();
   }
 });
 
-// Seed data definition
-const SAMPLE_MEETING_TASKS = [
-  // Meeting 1: Q3 Budget Review — June 3, 2026
-  {
-    id: 'TSK-SEED-001',
-    title: 'Prepare revised Q3 budget projection with updated enrollment figures',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-12',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-002',
-    title: 'Submit capital expenditure approval form for new campus servers',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-10',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-003',
-    title: 'Consolidate department spend reports and share with finance team',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-004',
-    title: 'Schedule follow-up meeting with procurement for vendor renegotiation',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-09',
-    priority: 'Low',
-    completed: true,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-
-  // Meeting 2: IT Infrastructure Planning — June 5, 2026
-  {
-    id: 'TSK-SEED-005',
-    title: 'Audit current network bandwidth across all campus locations',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-15',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-006',
-    title: 'Draft RFP for cloud migration of legacy student records system',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-18',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-007',
-    title: 'Evaluate Azure vs AWS pricing for disaster recovery hosting',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-008',
-    title: 'Complete endpoint security rollout for teacher laptops — Phase 2',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-13',
-    priority: 'High',
-    completed: true,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-
-  // Meeting 3: HR Policy Update — June 7, 2026
-  {
-    id: 'TSK-SEED-009',
-    title: 'Circulate updated work-from-home policy draft to all department heads',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-11',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-010',
-    title: 'Compile employee feedback survey results from May wellbeing check-in',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-16',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-011',
-    title: 'Update onboarding handbook with new mandatory compliance training modules',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-22',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-012',
-    title: 'Confirm new leave approval workflow integration with Lyceum Connect portal',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-19',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-013',
-    title: 'Integrate Bitrock payment gateway APIs into the student portal registrations link',
-    assignee: 'Raj Patel',
-    dueDate: '2026-06-25',
-    priority: 'High',
-    completed: false,
-    meetingTitle: 'IT Infrastructure Planning — June 5',
-    dateCreated: '6/5/2026'
-  },
-  {
-    id: 'TSK-SEED-014',
-    title: 'Organize launch event schedule for Zeus Gymnasium corporate wellness challenge',
-    assignee: 'Lisa Thompson',
-    dueDate: '2026-06-18',
-    priority: 'Medium',
-    completed: false,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  },
-  {
-    id: 'TSK-SEED-015',
-    title: 'Review and draft lease agreement for the new NCG Warehouse logistics hub',
-    assignee: 'Sudaraka Perera',
-    dueDate: '2026-06-20',
-    priority: 'Low',
-    completed: false,
-    meetingTitle: 'Q3 Budget Review — June 3',
-    dateCreated: '6/3/2026'
-  },
-  {
-    id: 'TSK-SEED-016',
-    title: 'Coordinate Nextgen Publications syllabus distribution logistics review',
-    assignee: 'James Wilson',
-    dueDate: '2026-06-14',
-    priority: 'Medium',
-    completed: true,
-    meetingTitle: 'HR Policy Update — June 7',
-    dateCreated: '6/7/2026'
-  }
-];
-
-function seedSampleTasks() {
-  let existing = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
-  const existingIds = existing.map(t => t.id);
-  const missingSamples = SAMPLE_MEETING_TASKS.filter(t => !existingIds.includes(t.id));
-
-  if (missingSamples.length > 0) {
-    existing = [...existing, ...missingSamples];
-    localStorage.setItem('lc-tasks', JSON.stringify(existing));
-  }
-}
+// ---- Retired sample tasks cleanup ----
+// Earlier builds seeded demo tasks (ids 'TSK-SEED-…') into the 'lc-tasks'
+// store. Strip them as soon as this script loads on any page (before
+// tasks.js reads the store). A no-op once the store is clean.
+(function purgeSampleTasks() {
+  try {
+    const tasks = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
+    if (!Array.isArray(tasks)) return;
+    const real = tasks.filter(t => !(t && typeof t.id === 'string' && t.id.indexOf('TSK-SEED-') === 0));
+    if (real.length !== tasks.length) localStorage.setItem('lc-tasks', JSON.stringify(real));
+  } catch (e) { /* unreadable store — leave it alone */ }
+})();
 
 // ============================================================
 // 13. Portal Homepage Action Tasks Tracker Controller
@@ -698,7 +625,7 @@ function renderDashboardTasks() {
   if (filteredTasks.length === 0) {
     container.innerHTML = `
       <div style="text-align:center; padding:var(--space-6); color:var(--text-tertiary); font-size:13.5px">
-        🔍 No matching tasks found.
+        ${tasks.length === 0 ? '📋 No tasks yet. Add one on the <a href="tasks.html">Tasks</a> page.' : '🔍 No matching tasks found.'}
       </div>
     `;
     return;
@@ -711,49 +638,50 @@ function renderDashboardTasks() {
     // Render reminder metadata if present
     let reminderText = '';
     if (task.lastReminder) {
-      reminderText = `<span>•</span><span style="color:var(--primary); font-weight:500; display:inline-flex; align-items:center; gap:3px" title="Sent to ${task.lastReminder.recipient}">🔔 Last reminder: ${task.lastReminder.type} (${task.lastReminder.time})</span>`;
+      reminderText = `<span>•</span><span style="color:var(--primary); font-weight:500; display:inline-flex; align-items:center; gap:3px" title="Sent to ${lcEsc(task.lastReminder.recipient)}">🔔 Last reminder: ${lcEsc(task.lastReminder.type)} (${lcEsc(task.lastReminder.time)})</span>`;
     }
+    const tid = lcEsc(JSON.stringify(String(task.id)));
 
     return `
       <div style="background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px var(--space-4); display:flex; align-items:center; justify-content:space-between; gap:16px">
         <div style="display:flex; align-items:center; gap:var(--space-3); flex:1">
-          <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTask('${task.id}')" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
+          <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTask(${tid})" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
           <div style="flex:1">
-            <div style="font-weight:600; font-size:13.5px; ${textStyle}">${task.title}</div>
+            <div style="font-weight:600; font-size:13.5px; ${textStyle}">${lcEsc(task.title)}</div>
             <div style="font-size:11px; color:var(--text-secondary); margin-top:2px; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-              <span>👤 Assignee: <b>${task.assignee}</b></span>
+              <span>👤 Assignee: <b>${lcEsc(task.assignee)}</b></span>
               <span>•</span>
-              <span>📅 Due: <b>${task.dueDate}</b></span>
+              <span>📅 Due: <b>${lcEsc(task.dueDate)}</b></span>
               <span>•</span>
-              <span>🔗 Origin: <b>${task.meetingTitle}</b></span>
+              <span>🔗 Origin: <b>${lcEsc(task.meetingTitle)}</b></span>
               ${reminderText}
             </div>
           </div>
         </div>
         
         <div style="display:flex; align-items:center; gap:var(--space-3)">
-          <span class="badge ${priorityClass}" style="font-size:10px; font-weight:700">${task.priority}</span>
+          <span class="badge ${priorityClass}" style="font-size:10px; font-weight:700">${lcEsc(task.priority)}</span>
           
           <!-- Remind Dropdown Button -->
           <div style="position:relative; display:inline-block">
-            <button class="btn btn-outline btn-sm btn-icon" data-remind-btn="${task.id}" onclick="toggleReminderMenu('${task.id}', event)" style="gap:4px; font-size:11px; padding:4px 8px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
+            <button class="btn btn-outline btn-sm btn-icon" data-remind-btn="${lcEsc(task.id)}" onclick="toggleReminderMenu(${tid}, event)" style="gap:4px; font-size:11px; padding:4px 8px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
               🔔 Remind
             </button>
-            <div id="reminder-menu-${task.id}" class="reminder-dropdown-menu">
-              <button class="reminder-dropdown-item" onclick="sendReminder('${task.id}', 'email')">
+            <div id="reminder-menu-${lcEsc(task.id)}" class="reminder-dropdown-menu">
+              <button class="reminder-dropdown-item" onclick="sendReminder(${tid}, 'email')">
                 📧 Email Notification
               </button>
-              <button class="reminder-dropdown-item" onclick="sendReminder('${task.id}', 'telegram')">
+              <button class="reminder-dropdown-item" onclick="sendReminder(${tid}, 'telegram')">
                 💬 Telegram Message
               </button>
             </div>
           </div>
 
           <!-- Edit Button -->
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditModal('${task.id}')" style="padding:4px 8px" title="Edit Task">✏️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditModal(${tid})" style="padding:4px 8px" title="Edit Task">✏️</button>
 
           <!-- Delete Button -->
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTask('${task.id}')" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTask(${tid})" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
         </div>
       </div>
     `;
@@ -805,18 +733,6 @@ document.addEventListener('click', function() {
   });
 });
 
-// Staff directory lookup for Email/Telegram simulation
-window.STAFF_DIRECTORIES = window.STAFF_DIRECTORIES || {
-  'lisa thompson': { email: 'lisa.thompson@lyceum.edu', telegram: '@lisa_t_lyceum' },
-  'lisa': { email: 'lisa.thompson@lyceum.edu', telegram: '@lisa_t_lyceum' },
-  'raj patel': { email: 'raj.patel@lyceum.edu', telegram: '@raj_patel_it' },
-  'raj': { email: 'raj.patel@lyceum.edu', telegram: '@raj_patel_it' },
-  'james wilson': { email: 'james.wilson@lyceum.edu', telegram: '@james_net_eng' },
-  'james': { email: 'james.wilson@lyceum.edu', telegram: '@james_net_eng' },
-  'sudaraka perera': { email: 'sudaraka.perera@lyceum.edu', telegram: '@sudaraka_p_it' },
-  'sudaraka': { email: 'sudaraka.perera@lyceum.edu', telegram: '@sudaraka_p_it' }
-};
-
 // Dispatch simulated Email or Telegram reminders
 window.sendReminder = function(taskId, channel) {
   let tasks = JSON.parse(localStorage.getItem('lc-tasks') || '[]');
@@ -832,19 +748,9 @@ window.sendReminder = function(taskId, channel) {
   }
 
   setTimeout(() => {
-    const assigneeLower = task.assignee.toLowerCase().trim();
-    let contactInfo = { 
-      email: `${assigneeLower.replace(/\s+/g, '.')}@lyceum.edu`, 
-      telegram: `@${assigneeLower.replace(/\s+/g, '_')}_connect` 
-    };
-
-    // Attempt standard lookup
-    for (const key in STAFF_DIRECTORIES) {
-      if (assigneeLower.includes(key)) {
-        contactInfo = STAFF_DIRECTORIES[key];
-        break;
-      }
-    }
+    // No invented addresses — address the reminder to the assignee as entered.
+    const who = String(task.assignee || '').trim() || 'Unassigned';
+    const contactInfo = { email: who, telegram: who };
 
     const now = new Date();
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + ' ' + now.toLocaleDateString('en-US', { day: '2-digit', month: 'short' });
@@ -862,14 +768,14 @@ window.sendReminder = function(taskId, channel) {
     // Show nice custom premium toast
     if (channel === 'email') {
       showToast(
-        `📧 Email Sent to ${task.assignee}`,
-        `<b>To:</b> ${contactInfo.email}<br><b>Subject:</b> Action Item: ${task.title}<br><b>Body:</b> Hello ${task.assignee}, you are assigned this task. Due: ${task.dueDate}.`,
+        `📧 Email Sent to ${lcEsc(task.assignee)}`,
+        `<b>To:</b> ${lcEsc(contactInfo.email)}<br><b>Subject:</b> Action Item: ${lcEsc(task.title)}<br><b>Body:</b> Hello ${lcEsc(task.assignee)}, you are assigned this task. Due: ${lcEsc(task.dueDate)}.`,
         'success'
       );
     } else {
       showToast(
-        `💬 Telegram Sent to ${task.assignee}`,
-        `<b>Recipient:</b> ${contactInfo.telegram}<br><b>Message:</b> 🔔 Reminder: "${task.title}" is due by ${task.dueDate}. Please update status.`,
+        `💬 Telegram Sent to ${lcEsc(task.assignee)}`,
+        `<b>Recipient:</b> ${lcEsc(contactInfo.telegram)}<br><b>Message:</b> 🔔 Reminder: "${lcEsc(task.title)}" is due by ${lcEsc(task.dueDate)}. Please update status.`,
         'success'
       );
     }

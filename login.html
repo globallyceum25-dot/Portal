@@ -95,20 +95,6 @@
       background: rgba(255,255,255,.06);
     }
 
-    .demo-autofill {
-      background: rgba(79,110,247,.1);
-      border: 1px dashed rgba(79,110,247,.35);
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 11.5px;
-      color: var(--primary-light);
-      margin-bottom: 18px;
-      cursor: pointer;
-      transition: all .18s ease;
-      display: flex; align-items: center; gap: 8px;
-    }
-    .demo-autofill:hover { background: rgba(79,110,247,.18); transform: translateY(-1px); }
-
     .form-group-checkbox { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 22px; }
     .checkbox-wrap { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgba(234,240,255,.6); cursor: pointer; user-select: none; }
     .forgot-link { font-size: 13px; color: var(--primary-light); text-decoration: none; font-weight: 600; }
@@ -271,14 +257,10 @@
       <h1 class="login-title">Welcome back</h1>
       <p class="login-subtitle">Sign in to your unified Lyceum workspace.</p>
 
-      <div class="demo-autofill" onclick="autofillCreds()" title="Fill demo credentials">
-        <span>💡 <b>Demo account:</b> click to autofill credentials</span>
-      </div>
-
       <form id="loginForm" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
           <label class="form-label" for="loginEmail">Work Email Address</label>
-          <input type="email" class="form-control" id="loginEmail" placeholder="sudaraka.perera@lyceum.edu" required>
+          <input type="email" class="form-control" id="loginEmail" placeholder="name@company.com" required>
         </div>
 
         <div class="form-group" style="margin-top: 14px">
@@ -287,7 +269,7 @@
         </div>
 
         <div class="form-group" style="margin-top: 14px">
-          <label class="form-label" for="loginRole">Sign in as (demo role)</label>
+          <label class="form-label" for="loginRole">Role (local dev login only)</label>
           <select class="form-control" id="loginRole">
             <option value="employee">Employee</option>
             <option value="lgh_it_reviewer">LGH IT Reviewer</option>
@@ -550,11 +532,6 @@
     window.location.href = 'index.html';
   })();
 
-  function autofillCreds() {
-    document.getElementById('loginEmail').value = 'sudaraka.perera@lyceum.edu';
-    document.getElementById('loginPassword').value = 'password123';
-    showToast('Credentials Filled', 'Demo account details are loaded into the form.', 'info');
-  }
 
   async function handleForgotPassword(e) {
     e.preventDefault();
@@ -615,7 +592,6 @@
       btn.disabled = false;
       btn.innerHTML = `<span class="btn-label">Sign In</span>`;
     };
-    const isDemoCreds = email.toLowerCase() === 'sudaraka.perera@lyceum.edu' && password === 'password123';
 
     (async () => {
       // 1) Supabase email/password (primary, real auth).
@@ -630,15 +606,14 @@
             setTimeout(() => { window.location.href = 'index.html'; }, 800);
             return;
           }
-          // Supabase reachable but rejected the credentials. Let the demo
-          // account still work offline; otherwise surface the real error.
-          if (error && !isDemoCreds) {
+          // Supabase reachable but rejected the credentials.
+          if (error) {
             resetBtn();
             showToast('Sign-in failed', error.message || 'Invalid email or password.', 'error');
             return;
           }
         } catch (netErr) {
-          // Network hiccup reaching Supabase — fall through to backend/demo.
+          // Network hiccup reaching Supabase — fall through to the backend.
         }
       }
 
@@ -656,15 +631,9 @@
         return;
       }
 
-      // 3) Offline fallback: the original static demo gate.
-      if (isDemoCreds) {
-        localStorage.setItem('lc-auth-session', 'true');
-        showToast('Login Successful (offline demo)', 'Signed in with the demo account.', 'success');
-        setTimeout(() => { window.location.href = 'index.html'; }, 1200);
-      } else {
-        resetBtn();
-        showToast('Authentication Failed', 'Invalid credentials, and no auth backend was reachable.', 'error');
-      }
+      // 3) No auth service reachable.
+      resetBtn();
+      showToast('Authentication Failed', 'Invalid credentials, and no auth backend was reachable.', 'error');
     })();
   }
 

@@ -22,7 +22,9 @@ Lyceum Connect is an internal employee portal that centralises IT service reques
 npm run dev        # starts live-server on http://localhost:8080
 ```
 
-Login with the demo account shown on the login screen, or use the "Demo Account" autofill button.
+Sign in with a portal (Supabase) account. For local development with the Go backend running (`DEV_AUTH=true`), any email plus a role from the picker signs you in through the backend dev login.
+
+The portal ships with **no sample data**: every page shows an empty state until real data exists (backend API or Supabase).
 
 ---
 
@@ -30,7 +32,7 @@ Login with the demo account shown on the login screen, or use the "Demo Account"
 
 | File | Page | Description |
 |---|---|---|
-| `login.html` | Login | Auth screen with demo account autofill |
+| `login.html` | Login | Supabase sign-in, with backend dev login for local development |
 | `index.html` | Dashboard | Personalised bento widget dashboard (drag, resize, reorder tiles) |
 | `service-catalog.html` | Service Catalog | Browse & request IT, HR, FM, Admin services by category/company |
 | `request-form.html` | Raise a Request | Service request form with dynamic fields |
@@ -70,7 +72,7 @@ Login with the demo account shown on the login screen, or use the "Demo Account"
 | `js/doctools.js` | Document tools (convert, merge, compress) |
 | `js/bot.js` | AI assistant chatbot (bot.js) |
 | `js/api.js` | Supabase/backend API abstraction layer |
-| `js/data.js` | Shared seed data |
+| `js/data.js` | Supabase data access (live rows or empty) |
 | `js/motion.js` | Page transition and animation utilities |
 | `js/photos.js` | Avatar/photo utilities |
 

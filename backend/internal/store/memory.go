@@ -43,20 +43,16 @@ func NewMemory() *Memory {
 		meetings: make(map[string]*models.Meeting),
 		tasks:    make(map[string]*models.Task),
 	}
-	for _, a := range seedAnnouncements() {
-		cp := a
-		m.anns[a.ID] = &cp
-	}
-	// Continue the id sequence past the seeded announcements to avoid collisions.
-	m.annSeq = len(m.anns)
 	for _, s := range seedServices() {
 		m.services[s.ID] = s
 	}
 	return m
 }
 
-// seedServices provides a demo catalog exercising both routing branches and the
-// approval gate. In production this comes from the admin-managed catalog.
+// seedServices is the service catalog configuration (which services exist and
+// how each routes: LGH IT review, approval gate, SLA). It is reference data the
+// request workflow needs, not sample records. In production this comes from the
+// admin-managed catalog.
 func seedServices() []models.Service {
 	return []models.Service{
 		{ID: "it-support", TenantID: "lgh", Name: "IT Support", Category: "IT Support", Department: "IT", SLAHours: 8, LGHITReviewRequired: true},
@@ -430,15 +426,6 @@ func (m *Memory) ListBotLogs(_ context.Context, tenantID string, limit int) ([]m
 		out = out[:limit]
 	}
 	return out, nil
-}
-
-func seedAnnouncements() []models.Announcement {
-	now := time.Now().UTC()
-	return []models.Announcement{
-		{ID: "ann_0001", TenantID: "lgh", Scope: "group", Title: "Server maintenance 00:00–03:00 on 07 June", Body: "Group IT will perform scheduled maintenance. Plan ahead — portal access may be intermittent.", Category: "IT Maintenance", Priority: "Important", AuthorName: "Group IT", CreatedAt: now.Add(-24 * time.Hour)},
-		{ID: "ann_0002", TenantID: "lgh", Scope: "group", Title: "IT Asset Policy — acknowledgement required by 15 June", Body: "All staff must read and acknowledge the updated IT Asset Policy in the Knowledge Center.", Category: "HR Policy", Priority: "Normal", AuthorName: "HR Department", CreatedAt: now.Add(-48 * time.Hour)},
-		{ID: "ann_0003", TenantID: "lgh", Scope: "group", Title: "Annual Sports Day — 30 June", Body: "Join us at Lyceum Sports Ground for the group-wide Annual Sports Day.", Category: "Event", Priority: "Normal", AuthorName: "Events Committee", CreatedAt: now.Add(-72 * time.Hour)},
-	}
 }
 
 func randID() string {

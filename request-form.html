@@ -362,7 +362,7 @@
       <a href="request-tracking.html" class="nav-item active">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span class="nav-item-text">My Requests</span>
-        <span class="nav-badge">3</span>
+        
       </a>
 
       <div class="sidebar-section-label">Resources</div>
@@ -376,7 +376,7 @@
       <a href="announcements.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         <span class="nav-item-text">Announcements</span>
-        <span class="nav-badge">5</span>
+        
       </a>
 
       <a href="employee-directory.html" class="nav-item">
@@ -402,10 +402,10 @@
 
     <div class="sidebar-footer">
       <a href="profile.html" class="sidebar-user">
-        <div class="sidebar-avatar">LT</div>
+        <div class="sidebar-avatar"></div>
         <div class="sidebar-user-info">
-          <div class="sidebar-user-name">LGH IT Test</div>
-          <div class="sidebar-user-role">IT Governance Lead</div>
+          <div class="sidebar-user-name"></div>
+          <div class="sidebar-user-role"></div>
         </div>
       </a>
     </div>
@@ -435,23 +435,14 @@
         <div class="relative">
           <button class="topbar-btn" id="notifBtn" onclick="toggleNotifications()">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="topbar-notif-dot"></span>
           </button>
           <div class="notif-dropdown" id="notifDropdown">
             <div class="notif-header">
               <span class="notif-title">Notifications</span>
-              <span class="notif-count">5</span>
+              <span class="notif-count">0</span>
             </div>
             <div class="notif-list">
-              <div class="notif-item unread">
-                <div class="notif-icon" style="background:var(--primary-100);color:var(--primary)">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
-                </div>
-                <div class="notif-content">
-                  <div class="notif-text">Your IT Support request (REQ-2025-047) is now In Progress</div>
-                  <div class="notif-time">2 minutes ago</div>
-                </div>
-              </div>
+              <div class="notif-item"><div class="notif-content"><div class="notif-text" style="color:var(--text-tertiary)">No notifications yet.</div></div></div>
             </div>
           </div>
         </div>
@@ -461,10 +452,10 @@
         </button>
 
         <a href="profile.html" class="topbar-user" id="topbarUser">
-          <div class="topbar-avatar">LT</div>
+          <div class="topbar-avatar"></div>
           <div class="topbar-user-info">
-            <div class="topbar-user-name">LGH IT Test</div>
-            <div class="topbar-user-dept">IT Governance</div>
+            <div class="topbar-user-name"></div>
+            <div class="topbar-user-dept"></div>
           </div>
         </a>
       </div>
@@ -646,7 +637,7 @@
               <div class="submit-success-panel">
                 <div class="success-icon-animated">✓</div>
                 <h2 style="font-size: 22px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px">Request Raised Successfully!</h2>
-                <p style="color:var(--text-secondary); font-size:14px">Your request ID is <b id="generatedReqId" style="color:var(--primary)">REQ-2025-048</b>. We have notified the support team.</p>
+                <p style="color:var(--text-secondary); font-size:14px">Your request ID is <b id="generatedReqId" style="color:var(--primary)"></b>. We have notified the support team.</p>
                 <p style="color:var(--text-tertiary); font-size:12px; margin-top:4px">Redirecting to request tracking panel...</p>
                 <div class="loader-bar">
                   <div class="loader-fill"></div>
@@ -677,6 +668,7 @@
 
 <!-- ========= SCRIPTS ========= -->
 <script src="js/main.js"></script>
+<script src="js/data.js"></script>
 <script>
   let currentStep = 1;
   let selectedService = '';
@@ -854,8 +846,8 @@
       fields[key] = el.value;
     });
 
-    // Try the live backend first; fall back to the static mock if offline.
-    if (LC.token() && await LC.health()) {
+    // 1) Go backend session → lifecycle job card.
+    if (window.LC && LC.token() && await LC.health()) {
       try {
         const jc = await LC.post('/api/requests', { service_id: serviceId, priority: priority, fields: fields });
         showSuccess(jc.ref);
@@ -865,18 +857,34 @@
       return;
     }
 
-    // Offline fallback — original session-storage mock.
-    const fallbackId = 'REQ-2025-048';
-    const newRequest = {
-      id: fallbackId, title: selectedServiceLabel, service: selectedServiceLabel,
-      category: selectedCategoryText, priority: priority, status: 'Open',
-      created: new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }),
-      due: document.getElementById('neededDate').value || 'Flexible'
-    };
-    const mockRequests = JSON.parse(sessionStorage.getItem('lc-mock-requests') || '[]');
-    mockRequests.unshift(newRequest);
-    sessionStorage.setItem('lc-mock-requests', JSON.stringify(mockRequests));
-    showSuccess(fallbackId);
+    // 2) Supabase session → shared `requests` table.
+    if (window.LCData && await LCData.live()) {
+      const now = new Date();
+      const fmtDate = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      const catMap = { 'it-support': 'IT', 'access-security': 'IT', 'hr-request': 'HR', 'facility-request': 'FM', 'admin-request': 'Admin' };
+      const suffix = (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
+      const who = window.LCIdentity || {};
+      let pri = String(priority).toLowerCase();
+      if (pri === 'critical') pri = 'high';
+      if (['high', 'medium', 'low'].indexOf(pri) === -1) pri = 'medium';
+      const row = {
+        id: 'REQ-' + now.getFullYear() + '-' + suffix,
+        service: selectedServiceLabel || 'General Request',
+        cat: catMap[selectedService] || 'Admin',
+        priority: pri, status: 'open', created: fmtDate(now),
+        sla: fields.neededDate ? fmtDate(new Date(fields.neededDate + 'T00:00:00')) : 'Flexible',
+        sla_overdue: false, assigned_to: 'Unassigned', assigned_dept: fields.requestDept || null,
+        requestor: who.name || null, requestor_dept: who.dept || null, sla_pct: 0, comments: [],
+        timeline: [{ label: 'Submitted', time: now.toLocaleString('en-GB'), desc: (fields.requestDesc || 'Request submitted via Service Portal'), state: 'done' }]
+      };
+      const res = await LCData.insert('requests', row);
+      if (res.error) { showToast('Submission failed', res.error.message || 'Could not save your request.', 'error'); return; }
+      showSuccess((res.data && res.data.id) || row.id);
+      return;
+    }
+
+    // 3) No session / no backend — nothing is saved, so don't pretend it was.
+    showToast('Not submitted', 'Sign in (with the portal backend running) to submit a request.', 'error');
   }
 
   // Per-param → [categoryKey, categoryLabel, specificService]

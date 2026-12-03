@@ -1,9 +1,7 @@
 // Package directory is the Employee Directory (spec §"Employee Directory"): a
-// read-only, HRIS-sourced roster of staff. In production the entries sync from
-// the HRIS/Entra; here the roster is generated deterministically at startup so
-// the API — and the motion-rich directory UI on top of it — has a realistic
-// 140-person dataset to page, search and filter through with zero external
-// dependencies. Generation is seeded, so the same roster comes back every run.
+// read-only, HRIS-sourced roster of staff. Entries come from the HRIS/Entra
+// sync; until one is configured the roster is empty — there is no generated
+// sample roster.
 package directory
 
 import (
@@ -59,11 +57,11 @@ type Query struct {
 	PageSize int
 }
 
-// Directory holds the generated roster.
+// Directory holds the roster.
 type Directory struct{ roster []Employee }
 
-// New builds a directory of n deterministic employees.
-func New(n int) *Directory { return &Directory{roster: generate(n)} }
+// New builds a directory over the given roster (nil → empty directory).
+func New(roster []Employee) *Directory { return &Directory{roster: roster} }
 
 // Get returns a single employee by id.
 func (d *Directory) Get(id string) (Employee, bool) {

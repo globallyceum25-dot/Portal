@@ -5,10 +5,19 @@
    filters, debounced search, grid/list views, windowed
    pagination and a spring slide-in detail drawer.
 
-   Data comes from the Go backend (GET /api/directory —
-   server-side search/filter/paginate). When the backend is
-   unreachable it falls back to an identical-shaped roster
-   generated in the browser, so the page always works offline.
+   Data sources, in order:
+     1. Supabase `employees` (window.LCData) whenever the visitor
+        has a real session — always used, even when the table is
+        empty (renders the "No employees yet" empty state).
+        Search/filter/paging run client-side over the live rows.
+     2. The Go backend (GET /api/directory — server-side search/
+        filter/paginate) when there is no Supabase session but the
+        backend is reachable with a token.
+     3. Otherwise an empty roster. No sample/demo people are ever
+        generated in the browser.
+
+   Avatars: an employee's own `photo_url` when present, else the
+   gradient + initials avatar. No stock/placeholder photos.
    ============================================================ */
 (function () {
   'use strict';
@@ -19,29 +28,34 @@
 
   var state = { q: '', dept: '', tag: '', page: 1, view: 'grid', grand: 0 };
   var useApi = false;
-  var roster = null;      // full fallback roster (offline)
+  var roster = null;      // client-side roster (live Supabase rows; [] when there is no data source)
   var lastResult = null;
   var searchTimer = null;
 
   /* ---------- boot ---------- */
   async function init() {
     wire();
-    try { useApi = !!(window.LC && LC.token() && await LC.health()); } catch (e) { useApi = false; }
 
-    // Prefer the live Supabase directory when the user has a real session.
+    // 1. Live Supabase directory whenever the user has a real session —
+    //    used as-is even when empty (that's an empty state, never demo data).
     var usedSupabase = false;
     try {
       if (window.LCData) {
         var d = await window.LCData.employees();
-        if (d.source === 'supabase' && d.rows.length) {
-          roster = d.rows.map(normalizeEmp);
-          useApi = false;            // search/paging run client-side over the live roster
+        if (d.source === 'supabase') {
+          roster = (d.rows || []).map(normalizeEmp);
           usedSupabase = true;
         }
       }
-    } catch (e) { /* fall back to backend/local */ }
+    } catch (e) { /* no session / query error → try the backend */ }
 
-    if (!usedSupabase && !useApi) roster = generateRoster(140);
+    if (usedSupabase) {
+      useApi = false;              // search/paging run client-side over the live roster
+    } else {
+      // 2. Go backend, if reachable with a token. 3. Otherwise nothing.
+      try { useApi = !!(window.LC && LC.token() && await LC.health()); } catch (e) { useApi = false; }
+      if (!useApi) roster = [];
+    }
     await load(true);
   }
 
@@ -55,7 +69,8 @@
       emp_code: e.emp_code, joining_date: e.joining_date, email: e.email, phone: e.phone,
       location: e.location, reports_to: e.reports_to,
       initials: (e.initials || derived || '?').toUpperCase(),
-      hue: e.hue != null ? e.hue : 220, online: !!e.online
+      hue: e.hue != null ? e.hue : 220, online: !!e.online,
+      photo_url: e.photo_url || ''
     };
   }
 
@@ -66,24 +81,27 @@
     if (!admin) { toast('Admins only — sign in with an admin account to add employees', 'error'); return; }
 
     var name = prompt('Full name:'); if (!name) return;
-    var designation = prompt('Designation:', 'Officer') || '';
-    var department = prompt('Department:', 'Operations') || '';
-    var email = prompt('Work email:', name.trim().toLowerCase().replace(/\s+/g, '.') + '@lyceum.edu') || '';
+    var designation = (prompt('Designation:', '') || '').trim();
+    var department = (prompt('Department:', '') || '').trim();
+    var email = (prompt('Work email:', '') || '').trim();
     var senior = /manager|director|lead|head|chief|officer of|vp|president/i.test(designation);
-    var category = senior ? 'Management' : 'Non-Management';
+    var category = designation ? (senior ? 'Management' : 'Non-Management') : '';
+    // Only what the admin entered (plus an id) — no invented location,
+    // manager, join date or employee code.
     var row = {
       id: 'emp_' + Date.now(), name: name.trim(), designation: designation, department: department,
-      category: category, email: email, emp_code: 'EMP-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000),
-      joining_date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-'),
-      location: 'HQ — Main Building', reports_to: 'Department Head',
-      tags: [category], hue: Math.floor(Math.random() * 360), online: false
+      category: category, email: email,
+      tags: category ? [category] : [], hue: Math.floor(Math.random() * 360), online: false
     };
     try {
       var res = await window.LCData.createEmployee(row);
       if (res.error) throw new Error(res.error.message);
       toast('Employee added — ' + row.name, 'success');
       var d = await window.LCData.employees();
-      if (d.source === 'supabase') { roster = d.rows.map(normalizeEmp); state.page = 1; load(); }
+      if (d.source === 'supabase') {
+        roster = (d.rows || []).map(normalizeEmp);
+        useApi = false; state.page = 1; load();
+      }
     } catch (e) { toast('Add failed: ' + (e.message || e), 'error'); }
   }
 
@@ -161,8 +179,9 @@
     try {
       res = useApi ? await fetchApi() : queryLocal();
     } catch (e) {
-      // API failed mid-session → degrade to local roster.
-      if (!roster) roster = generateRoster(140);
+      // API failed mid-session → fall back to whatever real roster we hold
+      // (none when the backend was the only source → empty state).
+      roster = roster || [];
       useApi = false;
       res = queryLocal();
     }
@@ -182,14 +201,16 @@
 
   function queryLocal() {
     var term = state.q.toLowerCase();
+    // Real rows can have empty columns — keep them out of search text / chip labels.
+    var deptOf = function (e) { return e.department || 'Unassigned'; };
     var searched = roster.filter(function (e) {
-      if (term && (e.name + ' ' + e.designation + ' ' + e.department + ' ' + e.emp_code + ' ' + e.email).toLowerCase().indexOf(term) === -1) return false;
-      if (state.tag && e.tags.indexOf(state.tag) === -1) return false;
+      if (term && [e.name, e.designation, e.department, e.emp_code, e.email].filter(Boolean).join(' ').toLowerCase().indexOf(term) === -1) return false;
+      if (state.tag && (e.tags || []).indexOf(state.tag) === -1) return false;
       return true;
     });
     var deptCount = {};
-    searched.forEach(function (e) { deptCount[e.department] = (deptCount[e.department] || 0) + 1; });
-    var matched = searched.filter(function (e) { return !state.dept || e.department === state.dept; });
+    searched.forEach(function (e) { var k = deptOf(e); deptCount[k] = (deptCount[k] || 0) + 1; });
+    var matched = searched.filter(function (e) { return !state.dept || deptOf(e) === state.dept; });
     var total = matched.length;
     var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     var start = (state.page - 1) * PAGE_SIZE;
@@ -222,9 +243,27 @@
     grid.innerHTML = cards;
   }
 
+  // Role chips come from the tags on real records (Category chips are fixed).
+  var knownRoles = {};
+  function renderRoleChips(res) {
+    var row = $('roleChips'); if (!row) return;
+    var before = Object.keys(knownRoles).length;
+    (roster || res.employees || []).forEach(function (e) {
+      (e.tags || []).forEach(function (t) { if (t && t !== 'Management' && t !== 'Non-Management') knownRoles[t] = 1; });
+    });
+    var roles = Object.keys(knownRoles).sort();
+    if (roles.length === before && row.querySelector('.chip, [data-none]')) return;
+    row.innerHTML = '<span class="filters-label">Role</span>' + (roles.length
+      ? roles.map(function (t) { return '<button class="chip" data-tag="' + esc(t) + '">' + esc(t) + '</button>'; }).join('')
+      : '<span class="filters-label" style="text-transform:none;font-weight:500" data-none>No roles yet</span>');
+    syncTagChips();
+  }
+
   function render(res) {
     if (!res) return;
+    renderRoleChips(res);
     var empty = res.employees.length === 0;
+    if (empty) renderEmpty(!res.grand_total);
     $('empEmpty').style.display = empty ? 'block' : 'none';
     $('empGrid').style.display = (!empty && state.view === 'grid') ? 'grid' : 'none';
     $('empList').style.display = (!empty && state.view === 'list') ? 'block' : 'none';
@@ -236,21 +275,27 @@
     renderPager(res);
   }
 
+  // Two flavours of empty: no employees exist at all vs. nothing matches the filters.
+  function renderEmpty(noEmployees) {
+    var title = noEmployees ? 'No employees yet' : 'No employees found';
+    var hint = noEmployees
+      ? 'Employee records will appear here once they are added. Admins can use <b>Add New Employee</b> to create the first one.'
+      : 'Try a different search term or clear the filters.';
+    $('empEmpty').innerHTML =
+      '<div class="em-emoji">' + (noEmployees ? '👥' : '🔍') + '</div>' +
+      '<div style="font-weight:700; color:var(--text-primary); margin-bottom:4px">' + title + '</div>' +
+      '<div>' + hint + '</div>';
+  }
+
   function avatarStyle(e) {
     var h = e.hue != null ? e.hue : 220;
     return 'background:linear-gradient(140deg, hsl(' + h + ',68%,58%), hsl(' + ((h + 40) % 360) + ',66%,46%))';
   }
-  // Sample photo per employee (stable). Uses randomuser.me's static portrait CDN
-  // (fast + cacheable, unlike a dynamic per-request service), picking a gender +
-  // index deterministically from the employee. Falls back to the gradient +
-  // initials if the image can't load (offline), so nothing ever breaks.
-  function pfrag(e) {
-    var s = String(e.email || e.id || e.name || ''), x = 0;
-    for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0;
-    return { g: (x % 2) ? 'women' : 'men', n: x % 100 };
+  // Real photos only: the employee's own photo_url when present; otherwise no
+  // <img>, so the gradient + initials avatar shows. A broken URL removes itself.
+  function photoImg(e) {
+    return e.photo_url ? '<img class="av-photo" src="' + esc(e.photo_url) + '" alt="" onerror="this.remove()">' : '';
   }
-  function photoURL(e) { var p = pfrag(e); if (window.lcPhoto) return window.lcPhoto(String(e.email || e.id || e.name || ''), p.g, 200); return 'https://randomuser.me/api/portraits/med/' + p.g + '/' + p.n + '.jpg'; }
-  function photoImg(e) { return '<img class="av-photo" src="' + photoURL(e) + '" alt="" onerror="this.remove()">'; }
 
   function tagClass(t) {
     if (t === 'Management') return 'mgmt';
@@ -262,7 +307,7 @@
     var tags = e.tags.map(function (t) { return '<span class="emp-tag ' + tagClass(t) + '">' + esc(t) + '</span>'; }).join('');
     var online = e.online ? '<span class="emp-online"></span>' : '';
     return '' +
-      '<div class="emp-card" data-id="' + e.id + '" style="--i:' + i + '">' +
+      '<div class="emp-card" data-id="' + esc(e.id) + '" style="--i:' + i + '">' +
         '<div class="emp-top">' +
           '<div class="emp-avatar" style="' + avatarStyle(e) + '"><span class="ring"></span>' + esc(e.initials) + photoImg(e) + online + '</div>' +
           '<div class="emp-idcol"><div class="emp-name">' + esc(e.name) + '</div><div class="emp-role">' + esc(e.designation) + '</div></div>' +
@@ -280,7 +325,7 @@
 
   function rowHTML(e, i) {
     return '' +
-      '<div class="emp-row" data-id="' + e.id + '" style="--i:' + i + '">' +
+      '<div class="emp-row" data-id="' + esc(e.id) + '" style="--i:' + i + '">' +
         '<div class="who"><div class="emp-avatar" style="' + avatarStyle(e) + '">' + esc(e.initials) + photoImg(e) + '</div>' +
           '<div><div class="rn">' + esc(e.name) + '</div><div class="rr">' + esc(e.designation) + '</div></div></div>' +
         '<div class="col-hide">' + esc(e.department) + '</div>' +
@@ -425,49 +470,6 @@
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-
-  /* ---------- offline roster generator (mirrors the Go seed) ---------- */
-  function generateRoster(n) {
-    var first = ['Toni','Wade','Leslie','Robert','Jacob','Jane','Esther','Jerome','Kathryn','Courtney','Devon','Priya','Ahmed','Fatima','Noor','David','Aisha','Michael','Lisa','James','Sofia','Omar','Hana','Ravi','Mei','Carlos','Zara','Ibrahim','Elena','Kofi','Yuki','Amara','Dilan','Nadia','Sanjay','Leah','Marcus','Tara','Yusuf','Ingrid'];
-    var last = ['Kross','Warren','Alexander','Fox','Jones','Cooper','Howard','Bell','Murphy','Henry','Lane','Sharma','Al-Rashid','Al-Hassan','Abdullah','Lee','Mohamed','Chen','Thompson','Wilson','Rossi','Khalid','Silva','Patel','Tanaka','Mendez','Okafor','Nguyen','Costa','Mensah'];
-    var roles = [
-      ['Product Designer','Design','Product','Designer',true],['UX/UI Designer','Design','Product','Designer',false],
-      ['Graphic Designer','Design','Brand','Designer',false],['Web Designer','Design','Web','Designer',false],
-      ['iOS Developer','Engineering','Mobile','Developer',false],['Frontend Developer','Engineering','Web','Developer',false],
-      ['Backend Developer','Engineering','Platform','Developer',false],['DevOps Engineer','Engineering','Infrastructure','Developer',true],
-      ['Engineering Manager','Engineering','Platform','Developer',true],['HR Officer','Human Resources','People Ops','HR',false],
-      ['HR Business Partner','Human Resources','People Ops','HR',true],['Finance Officer','Finance','Accounting','Finance',false],
-      ['Finance Director','Finance','Accounting','Finance',true],['Marketing Manager','Marketing','Growth','Marketing',true],
-      ['Content Strategist','Marketing','Growth','Marketing',false],['Operations Lead','Operations','Delivery','Operations',true],
-      ['IT Support Analyst','Information Technology','Support','IT',false],['Network Engineer','Information Technology','Infrastructure','IT',false],
-      ['QA Engineer','Engineering','Quality','Developer',false],['Data Analyst','Operations','Analytics','Analyst',false]
-    ];
-    var locs = ['HQ — Main Building','HQ — Block A, Floor 2','Campus A','Campus B','Remote'];
-    var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    // xmur3-ish hash for stable pseudo-random.
-    function h(i){ var x=(i+1)*2654435761 >>> 0; x^=x>>>15; x=Math.imul(x,2246822519)>>>0; x^=x>>>13; x=Math.imul(x,3266489917)>>>0; x^=x>>>16; return x>>>0; }
-    var out = [];
-    for (var i = 0; i < n; i++) {
-      var v = h(i);
-      var fn = first[v % first.length], ln = last[(v >>> 5) % last.length];
-      var r = roles[(v >>> 10) % roles.length];
-      var loc = locs[(v >>> 15) % locs.length];
-      var senior = r[4]; var cat = senior ? 'Management' : 'Non-Management';
-      var day = 1 + (v % 28), mon = months[(v >>> 3) % 12], yr = 2020 + ((v >>> 7) % 5);
-      out.push({
-        id: 'emp_' + String(i + 1),
-        name: fn + ' ' + ln, designation: r[0], department: r[1], function: r[2], category: cat,
-        tags: [r[3], cat],
-        emp_code: 'EMP-' + yr + '-' + String(1000 + (i * 7 % 9000)),
-        joining_date: (day < 10 ? '0' + day : day) + '-' + mon + '-' + yr,
-        email: (fn + '.' + ln.replace(/-/g, '')).toLowerCase() + '@lyceum.edu',
-        phone: '+968 24' + (10 + (v % 80)) + ' ' + (1000 + (v % 9000)),
-        location: loc, reports_to: senior ? 'Office of the CEO' : 'Department Head',
-        initials: (fn[0] + ln[0]).toUpperCase(), hue: v % 360, online: v % 3 === 0
-      });
-    }
-    return out;
-  }
 
   if (document.readyState !== 'loading') init();
   else document.addEventListener('DOMContentLoaded', init);

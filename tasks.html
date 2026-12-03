@@ -151,7 +151,6 @@
       <a href="request-tracking.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span class="nav-item-text">My Requests</span>
-        <span class="nav-badge">3</span>
       </a>
 
       <a href="tasks.html" class="nav-item active">
@@ -170,7 +169,6 @@
       <a href="announcements.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         <span class="nav-item-text">Announcements</span>
-        <span class="nav-badge">5</span>
       </a>
 
       <a href="employee-directory.html" class="nav-item">
@@ -191,10 +189,10 @@
 
     <div class="sidebar-footer">
       <a href="profile.html" class="sidebar-user">
-        <div class="sidebar-avatar">LT</div>
+        <div class="sidebar-avatar"></div>
         <div class="sidebar-user-info">
-          <div class="sidebar-user-name">LGH IT Test</div>
-          <div class="sidebar-user-role">IT Governance Lead</div>
+          <div class="sidebar-user-name"></div>
+          <div class="sidebar-user-role"></div>
         </div>
       </a>
     </div>
@@ -224,7 +222,6 @@
         <div class="relative">
           <button class="topbar-btn" id="notifBtn" onclick="toggleNotifications()" aria-label="Notifications">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="topbar-notif-dot"></span>
           </button>
         </div>
 
@@ -343,11 +340,11 @@
     <div class="modal-body" style="padding: var(--space-5) var(--space-6)">
       <div class="form-group" style="margin-bottom: var(--space-4)">
         <label class="form-label" style="font-weight: 600; font-size: 13px; margin-bottom: 6px; display: block">Task Description</label>
-        <input type="text" class="form-control" id="createTaskTitle" style="width: 100%; height: 38px; font-size: 13.5px" placeholder="e.g. Draft global circular circular reminder" required>
+        <input type="text" class="form-control" id="createTaskTitle" style="width: 100%; height: 38px; font-size: 13.5px" placeholder="What needs to be done?" required>
       </div>
       <div class="form-group" style="margin-bottom: var(--space-4)">
         <label class="form-label" style="font-weight: 600; font-size: 13px; margin-bottom: 6px; display: block">Assignee Name</label>
-        <input type="text" class="form-control" id="createTaskAssignee" style="width: 100%; height: 38px; font-size: 13.5px" placeholder="e.g. Lisa Thompson" required>
+        <input type="text" class="form-control" id="createTaskAssignee" style="width: 100%; height: 38px; font-size: 13.5px" placeholder="Who owns this task?" required>
       </div>
       <div class="task-form-2col" style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-bottom: var(--space-4)">
         <div class="form-group">
@@ -420,59 +417,8 @@
 <!-- ========= SCRIPTS ========= -->
 <script src="js/main.js"></script>
 <script src="js/data.js"></script>
-<script src="js/tasks.js?v=3"></script>
+<script src="js/tasks.js?v=4"></script>
 
-<!-- ===== LIVE BACKEND INTEGRATION (Phase 3 Task Manager) ===== -->
-<script>
-(function () {
-  if (!window.LC) return;
-
-  var mapPri = function (p) { return { High: 'High', Normal: 'Medium', Low: 'Low' }[p] || 'Medium'; };
-
-  async function load() {
-    if (!LC.token() || !(await LC.health())) return;
-    var meetings = {};
-    try {
-      var mr = await LC.get('/api/meetings');
-      (mr.meetings || []).forEach(function (m) { meetings[m.id] = m.title; });
-    } catch (e) {}
-    var tasks;
-    try { tasks = (await LC.get('/api/tasks')).tasks || []; } catch (e) { return; }
-
-    var mapped = tasks.map(function (t) {
-      return {
-        id: t.id, title: t.title,
-        assignee: t.assignee_name || 'Unassigned',
-        meetingTitle: meetings[t.source_meeting_id] || (t.source_meeting_id ? 'Meeting' : 'Manual'),
-        completed: t.status === 'done',
-        priority: mapPri(t.priority),
-        dueDate: t.due_date ? new Date(t.due_date).toISOString().slice(0, 10) : '',
-        status: t.status,
-      };
-    });
-    // Only adopt the backend list when it actually has tasks — an empty
-    // response must not wipe the seeded / Supabase-merged local tasks.
-    if (mapped.length) {
-      localStorage.setItem('lc-tasks', JSON.stringify(mapped));
-      if (typeof renderTasksList === 'function') renderTasksList();
-    }
-  }
-
-  // Wrap the local toggle so status changes also persist to the backend.
-  var _toggle = window.toggleTaskStatus;
-  window.toggleTaskStatus = function (id) {
-    if (_toggle) _toggle(id);
-    if (!(window.LC && LC.token())) return;
-    var t = (JSON.parse(localStorage.getItem('lc-tasks') || '[]')).find(function (x) { return x.id === id; });
-    if (t && /^task_/.test(id)) {
-      LC.patch('/api/tasks/' + id, { status: t.completed ? 'done' : 'todo' }).catch(function () {});
-    }
-  };
-
-  if (document.readyState !== 'loading') load();
-  else document.addEventListener('DOMContentLoaded', load);
-})();
-</script>
 <script src="js/bot.js"></script>
 </body>
 </html>
