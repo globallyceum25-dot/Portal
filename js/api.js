@@ -19,8 +19,17 @@
 (function () {
   'use strict';
 
-  var BASE = (window.LC_API_BASE) || 'http://localhost:8090';
+  // Where the backend is. Local development: its own port (8090). Anywhere
+  // else (portal.lgh.lk): the same site, under /api, so no cross-site calls.
+  // A page can override this with window.LC_API_BASE.
+  var host = location.hostname;
+  var localDev = location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' ||
+    host === '[::1]' || /\.localhost$/.test(host);
+  var BASE = window.LC_API_BASE != null ? String(window.LC_API_BASE).replace(/\/$/, '')
+    : (localDev ? 'http://localhost:8090' : '');
+  // Page name with .html, also when the server drops it (portal.lgh.lk/catalog-admin).
   var page = location.pathname.split('/').pop() || 'index.html';
+  if (!/\.html$/.test(page)) page += '.html';
   var onLogin = /^login(\.html)?$/.test(page);
   var onAccess = /^access(\.html)?$/.test(page);
 
@@ -188,7 +197,7 @@
       try {
         var c = new AbortController();
         var t = setTimeout(function () { c.abort(); }, 1500);
-        var r = await fetch(BASE + '/healthz', { signal: c.signal });
+        var r = await fetch(BASE + '/api/healthz', { signal: c.signal });
         clearTimeout(t);
         if (!r.ok) return { ok: false, devAuth: false };
         var d = await r.json();

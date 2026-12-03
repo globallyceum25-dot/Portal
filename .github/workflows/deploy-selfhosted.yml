@@ -34,6 +34,7 @@ jobs:
         env:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           DOCKER_SERVICE: ${{ vars.DOCKER_SERVICE || 'lyceum-portal-production' }}
+          API_SERVICE: ${{ vars.API_SERVICE || 'lyceum-api' }}
         run: |
           set -euo pipefail
           if [ -z "${DEPLOY_PATH:-}" ]; then
@@ -45,6 +46,15 @@ jobs:
           git fetch --all --prune
           git reset --hard origin/main          # take the pushed commit exactly
           docker compose up -d --build "$DOCKER_SERVICE"
+          # The backend API (portal.lgh.lk/api), once its service is in docker-compose.yml.
+          API_SERVICE="${API_SERVICE:-lyceum-api}"
+          if docker compose config --services | grep -qx "$API_SERVICE"; then
+            docker compose build "$API_SERVICE"
+            docker compose run --rm --no-deps --entrypoint /app/migrate "$API_SERVICE"   # apply new db/migrations first
+            docker compose up -d "$API_SERVICE"
+          else
+            echo "::warning::No '$API_SERVICE' service in docker-compose.yml: the backend API is not deployed (see DEPLOY_ADMIN.md → Backend API)."
+          fi
           docker image prune -f
           echo "Now serving commit: $(git rev-parse --short HEAD)"
 
