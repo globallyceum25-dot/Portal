@@ -1030,7 +1030,6 @@
   // block the Supabase path. Every LC use below is guarded by hasLC().
   var hasLC = function () { return !!window.LC; };
   var hasGoToken = function () { return hasLC() && !!LC.token(); };
-  var isAdminRole = function (r) { return r === 'company_admin' || r === 'group_super_admin'; };
 
   var CATS = ['hr', 'it', 'facility', 'event', 'achievement', 'circular'];
   var catKey = function (c) {
@@ -1102,15 +1101,19 @@
       if (typeof markFeedLoaded === 'function' && feedLoading) markFeedLoaded();
     }
 
-    // 3) Admin check — ALWAYS runs, whichever source (if any) served the feed.
-    //    Go-backend admin (JWT claims, backend reachable) OR Supabase admin (profiles.role).
-    var role = hasGoToken() ? ((LC.claims() || {}).role || null) : null;
-    var admin = goUp && isAdminRole(role);
-    if (!admin && window.LCData) { try { admin = await window.LCData.isAdmin(); } catch (e) { } }
-    if (admin) addPublish(role);
+    // 3) Publish button — ALWAYS checked, whichever source (if any) served the
+    //    feed. Backend session: the announcements.create permission (its scope
+    //    decides department / company / group). Supabase-only: profiles.role.
+    var access = (hasGoToken() && goUp) ? await LC.access() : null;
+    var held = access && access.permissions ? access.permissions['announcements.create'] : null;
+    var admin = !!held;
+    if (!admin && !access && window.LCData) { try { admin = await window.LCData.isAdmin(); } catch (e) { } }
+    if (admin) addPublish(held);
   }
 
-  function addPublish(role) {
+  // held: the scope of announcements.create from the backend, or null in
+  // Supabase-only mode.
+  function addPublish(held) {
     if (document.getElementById('lc-publish-btn')) return;
     var btn = document.createElement('button');
     btn.id = 'lc-publish-btn';
@@ -1144,7 +1147,8 @@
 
       // Fallback: Go backend.
       if (!hasLC()) { alert('Publish failed: not signed in.'); return; }
-      var scope = role === 'group_super_admin' ? 'group' : 'company';
+      var scope = held === 'group' ? 'group' : held === 'department' ? 'department' : 'company';
+      if (held === 'group' && !confirm('Publish to every company in the group?\n\nOK = all companies, Cancel = your company only.')) scope = 'company';
       try { await LC.post('/api/announcements', { title: title, body: body, priority: priority, scope: scope, category: category }); await load(); }
       catch (e) { alert('Publish failed: ' + (e.message || e)); }
     });

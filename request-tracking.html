@@ -811,7 +811,7 @@
             <h1>My Requests</h1>
             <p>Track and manage all your service requests in one place.</p>
           </div>
-          <a href="service-catalog.html" class="btn btn-primary">
+          <a href="service-catalog.html" class="btn btn-primary" data-requires="requests.create">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             New Request
           </a>
@@ -1506,8 +1506,8 @@ lucide.createIcons();
   async function load() {
     if (!window.LC || !LC.token()) return;
     if (!(await LC.health())) return;
-    var claims = LC.claims() || {};
-    var role = claims.role || 'employee';
+    var access = await LC.access();
+    var can = function (k) { return !!(access && access.permissions && access.permissions[k]); };
 
     var collected = [];
     try {
@@ -1515,11 +1515,21 @@ lucide.createIcons();
       (mine.requests || []).forEach(function (c) { collected.push(mapCard(c)); });
     } catch (e) { console.warn('my requests', e); }
 
+    // Queues follow permissions: IT review → the LGH IT queue; fulfilling →
+    // the ZTE and department queues. The backend limits each to the scope held.
+    // Requests in their view scope beyond their own (e.g. an HOD's department).
+    var scopeOrder = ['own', 'department', 'company', 'group'];
+    var viewScope = access && access.permissions ? access.permissions['requests.view'] : '';
+    if (scopeOrder.indexOf(viewScope) > 0) {
+      try {
+        var team = await LC.get('/api/requests?view=team');
+        dedupePush(collected, (team.requests || []).map(mapCard));
+      } catch (e) { console.warn('team requests', e); }
+    }
+
     var queues = [];
-    if (role === 'lgh_it_reviewer') queues = ['lgh_it_review'];
-    else if (role === 'zte_technician') queues = ['zte'];
-    else if (role === 'dept_staff' || role === 'company_admin') queues = ['department'];
-    else if (role === 'group_super_admin') queues = ['lgh_it_review', 'zte', 'department'];
+    if (can('requests.review')) queues.push('lgh_it_review');
+    if (can('requests.fulfil')) queues.push('zte', 'department');
 
     for (var i = 0; i < queues.length; i++) {
       try {
@@ -1541,21 +1551,28 @@ lucide.createIcons();
   }
 
   // --- Lifecycle actions injected into the detail panel ---
-  function actionsFor(jc, role) {
+  // The workflow steps this person may take on a request, from their
+  // permissions. The backend re-checks each one against the request's
+  // company and department.
+  function actionsFor(jc) {
     var s = jc.status, q = jc.queue, a = [];
-    var isStaff = ['dept_staff', 'lgh_it_reviewer', 'zte_technician', 'company_admin', 'group_super_admin'].indexOf(role) > -1;
-    if (role === 'hod_manager' && s === 'pending_approval') {
+    var me = (window.LCAccess && LCAccess.user && LCAccess.user.id) || (LC.claims() || {}).sub;
+    var can = function (k) { return LC.can(k); };
+    if (can('requests.approve') && s === 'pending_approval' && jc.requester_id !== me) {
       a.push(['Approve', 'approve', { decision: 'approve' }], ['Reject', 'approve', { decision: 'reject' }, true]);
     }
-    if ((role === 'lgh_it_reviewer' || role === 'group_super_admin') && q === 'lgh_it_review' && s === 'under_review') {
+    if (can('requests.review') && q === 'lgh_it_review' && s === 'under_review') {
       a.push(['Forward to ZTE', 'forward', {}], ['Reject', 'reject', {}, true]);
     }
-    if (isStaff && (s === 'under_review' || s === 'forwarded')) a.push(['Acknowledge', 'acknowledge', {}]);
-    if (isStaff && s === 'acknowledged') a.push(['Start work', 'start', {}]);
-    if (isStaff && s === 'in_progress') a.push(['Mark complete', 'complete', {}]);
-    if (jc.requester_id === (LC.claims() || {}).sub && s === 'completed' && !jc.csat) a.push(['Rate ★', 'csat', {}]);
+    if (can('requests.fulfil')) {
+      if (s === 'under_review' || s === 'forwarded') a.push(['Acknowledge', 'acknowledge', {}]);
+      if (s === 'acknowledged') a.push(['Start work', 'start', {}]);
+      if (s === 'in_progress') a.push(['Mark complete', 'complete', {}]);
+    }
+    if (jc.requester_id === me && s === 'completed' && !jc.csat) a.push(['Rate ★', 'csat', {}]);
     return a;
   }
+
 
   async function runAction(ref, endpoint, body, danger) {
     try {
@@ -1581,8 +1598,7 @@ lucide.createIcons();
     var row = requests.find(function (r) { return r.id === id; });
     var anchor = document.getElementById('sp-timeline');
     if (!row || !row._raw || !anchor) return;
-    var role = (LC.claims() || {}).role || 'employee';
-    var acts = actionsFor(row._raw, role);
+    var acts = actionsFor(row._raw);
 
     var bar = document.getElementById('lc-actionbar');
     if (bar) bar.remove();
@@ -1591,8 +1607,7 @@ lucide.createIcons();
     bar = document.createElement('div');
     bar.id = 'lc-actionbar';
     bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-tertiary)';
-    bar.innerHTML = '<div style="width:100%;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:2px">Actions · ' +
-      role.replace(/_/g, ' ') + '</div>' +
+    bar.innerHTML = '<div style="width:100%;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:2px">Actions</div>' +
       acts.map(function (x) {
         var cls = x[3] ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
         return '<button class="' + cls + '" onclick="lcRunAction(\'' + id + '\',\'' + x[1] + '\',' + JSON.stringify(x[2]) + ',' + (x[3] ? 'true' : 'false') + ')">' + x[0] + '</button>';

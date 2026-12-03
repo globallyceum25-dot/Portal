@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -12,6 +13,7 @@ import (
 	"lyceumconnect/backend/internal/middleware"
 	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/notify"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/store"
 )
 
@@ -24,15 +26,23 @@ type contentAPI struct {
 
 // --- Knowledge Center ---
 
+func docTarget(d *models.Document) rbac.Target { return rbac.Target{TenantID: d.TenantID} }
+
 func (a *contentAPI) listDocuments(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	docs, err := a.store.ListDocuments(c.Request().Context(), u.TenantID)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
+	tenant, _ := p.TenantFilter(rbac.ModKnowledge, rbac.ActionView)
+	docs, err := a.store.ListDocuments(c.Request().Context(), tenant)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load documents")
 	}
 	now := time.Now()
 	out := make([]map[string]any, 0, len(docs))
-	for _, d := range docs {
+	for i := range docs {
+		d := docs[i]
+		if !p.CanOn(rbac.ModKnowledge, rbac.ActionView, docTarget(&d)) {
+			continue
+		}
 		expiring, expired := false, false
 		if d.ExpiresAt != nil {
 			expired = d.ExpiresAt.Before(now)
@@ -50,9 +60,10 @@ func (a *contentAPI) listDocuments(c echo.Context) error {
 }
 
 func (a *contentAPI) confirmRead(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
 	d, err := a.store.GetDocument(c.Request().Context(), c.Param("id"))
-	if err != nil || d == nil {
+	if err != nil || d == nil || !p.CanOn(rbac.ModKnowledge, rbac.ActionView, docTarget(d)) {
 		return httpx.Err(c, http.StatusNotFound, "no such document")
 	}
 	if !models.Contains(d.ReadBy, u.ID) {
@@ -78,14 +89,36 @@ func (a *contentAPI) syncNow(c echo.Context) error {
 
 // --- Announcements ---
 
+// visibleAnnouncement: the reader needs announcements.view over the owning
+// company (group-wide notices are readable by everyone). A department notice
+// is additionally addressed only to that department, so it is shown to its
+// members, its author, and people who may edit that company's announcements.
+func visibleAnnouncement(p rbac.Principal, an *models.Announcement) bool {
+	if !p.CanOn(rbac.ModAnnounce, rbac.ActionView, rbac.Target{TenantID: an.TenantID, OwnerIDs: []string{an.AuthorID}}) {
+		return false
+	}
+	if an.Scope != "department" || an.Department == "" {
+		return true
+	}
+	return an.AuthorID == p.User.ID ||
+		(an.TenantID == p.User.TenantID && strings.EqualFold(an.Department, p.User.Department)) ||
+		p.CanOn(rbac.ModAnnounce, rbac.ActionUpdate, rbac.Target{TenantID: an.TenantID, Department: an.Department})
+}
+
 func (a *contentAPI) listAnnouncements(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	anns, err := a.store.ListAnnouncements(c.Request().Context(), u.TenantID)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
+	tenant, _ := p.TenantFilter(rbac.ModAnnounce, rbac.ActionView)
+	anns, err := a.store.ListAnnouncements(c.Request().Context(), tenant)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not load announcements")
 	}
 	out := make([]map[string]any, 0, len(anns))
-	for _, an := range anns {
+	for i := range anns {
+		an := anns[i]
+		if !visibleAnnouncement(p, &an) {
+			continue
+		}
 		out = append(out, map[string]any{
 			"id": an.ID, "scope": an.Scope, "department": an.Department, "title": an.Title,
 			"body": an.Body, "category": an.Category, "priority": an.Priority,
@@ -105,12 +138,11 @@ type publishReq struct {
 	Department string `json:"department"`
 }
 
-// publish creates an announcement and fans it out. Company/Group admins only.
+// publish creates an announcement and fans it out. Needs announcements.create;
+// the scope held decides the audience: department, company or the whole group.
 func (a *contentAPI) publish(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	if u.Role != models.RoleCompanyAdmin && u.Role != models.RoleGroupSuperAdmin {
-		return httpx.Err(c, http.StatusForbidden, "only admins may publish announcements")
-	}
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
 	var r publishReq
 	if err := c.Bind(&r); err != nil || r.Title == "" {
 		return httpx.Err(c, http.StatusBadRequest, "title is required")
@@ -119,19 +151,35 @@ func (a *contentAPI) publish(c echo.Context) error {
 	if scope == "" {
 		scope = "company"
 	}
-	tenant := u.TenantID
-	if scope == "group" {
-		if u.Role != models.RoleGroupSuperAdmin {
-			return httpx.Err(c, http.StatusForbidden, "group-wide announcements require Group Super Admin")
+	tenant, dept := u.TenantID, strings.TrimSpace(r.Department)
+	held := p.Scope(rbac.ModAnnounce, rbac.ActionCreate)
+	switch scope {
+	case "group":
+		if held < rbac.ScopeGroup {
+			return httpx.Err(c, http.StatusForbidden, "you can't publish group-wide announcements")
 		}
-		tenant = "lgh"
+		tenant, dept = models.GroupTenantID, ""
+	case "company":
+		if held < rbac.ScopeCompany {
+			return httpx.Err(c, http.StatusForbidden, "you can only publish to your department")
+		}
+		dept = ""
+	case "department":
+		if dept == "" {
+			dept = u.Department
+		}
+		if !p.CanOn(rbac.ModAnnounce, rbac.ActionCreate, rbac.Target{TenantID: tenant, Department: dept}) {
+			return httpx.Err(c, http.StatusForbidden, "you can't publish to that department")
+		}
+	default:
+		return httpx.Err(c, http.StatusBadRequest, "scope must be department, company or group")
 	}
 	priority := r.Priority
 	if priority == "" {
 		priority = "Normal"
 	}
 	an, err := a.store.CreateAnnouncement(c.Request().Context(), &models.Announcement{
-		TenantID: tenant, Scope: scope, Department: r.Department, Title: r.Title, Body: r.Body,
+		TenantID: tenant, Scope: scope, Department: dept, Title: r.Title, Body: r.Body,
 		Category: r.Category, Priority: priority, AuthorID: u.ID, AuthorName: u.Name,
 	})
 	if err != nil {
@@ -149,9 +197,10 @@ func (a *contentAPI) publish(c echo.Context) error {
 }
 
 func (a *contentAPI) markAnnouncementRead(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
 	an, err := a.store.GetAnnouncement(c.Request().Context(), c.Param("id"))
-	if err != nil || an == nil {
+	if err != nil || an == nil || !visibleAnnouncement(p, an) {
 		return httpx.Err(c, http.StatusNotFound, "no such announcement")
 	}
 	if !models.Contains(an.ReadBy, u.ID) {

@@ -16,6 +16,7 @@ import (
 	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/notify"
 	"lyceumconnect/backend/internal/pii"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/routing"
 	"lyceumconnect/backend/internal/store"
 )
@@ -49,7 +50,7 @@ type SubmitInput struct {
 
 // Submit creates a Job Card, runs it through the Routing Engine, applies any
 // approval hold, and notifies (spec §3.1–3.4).
-func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput) (*models.JobCard, error) {
+func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInput) (*models.JobCard, error) {
 	svc, err := s.store.GetService(ctx, in.ServiceID)
 	if err != nil {
 		return nil, errf(500, "service lookup failed")
@@ -70,13 +71,15 @@ func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput)
 
 	plan := routing.Route(*svc)
 	jc := &models.JobCard{
-		TenantID:       actor.TenantID,
+		TenantID:       actor.User.TenantID,
 		ServiceID:      svc.ID,
 		ServiceName:    svc.Name,
 		Category:       svc.Category,
-		RequesterID:    actor.ID,
-		RequesterName:  actor.Name,
-		RequesterEmail: actor.Email,
+		RequesterID:    actor.User.ID,
+		RequesterName:  actor.User.Name,
+		RequesterEmail: actor.User.Email,
+		RequesterDept:  actor.User.Department,
+		HandlingDept:   svc.Department,
 		Priority:       priority,
 		Fields:         fields,
 		Queue:          plan.Queue,
@@ -84,7 +87,7 @@ func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput)
 		SLADeadline:    time.Now().UTC().Add(time.Duration(svc.SLAHours) * time.Hour),
 		Approval:       models.Approval{Required: svc.ApprovalRequired},
 	}
-	jc.Log(actor.ID, actor.Role, models.StatusSubmitted, "Request submitted")
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusSubmitted, "Request submitted")
 
 	if svc.ApprovalRequired {
 		jc.Log("system", "", models.StatusPendingApproval, "Awaiting HOD approval before routing")
@@ -97,11 +100,11 @@ func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput)
 		return nil, errf(500, "could not create job card")
 	}
 
-	_ = audit.Record(ctx, s.store, actor, "jobcard.created", "jobcard:"+created.Ref, map[string]any{
+	_ = audit.Record(ctx, s.store, actor.User, "jobcard.created", "jobcard:"+created.Ref, map[string]any{
 		"service": svc.ID, "queue": created.Queue, "route": plan.Path,
 	})
 	s.notifier.Notify(ctx, notify.Event{
-		JobRef: created.Ref, Kind: "submitted", Recipient: actor.Email, Category: svc.Category,
+		JobRef: created.Ref, Kind: "submitted", Recipient: actor.User.Email, Category: svc.Category,
 		Message: fmt.Sprintf("Your request %q was submitted (%s).", svc.Name, created.Ref),
 	})
 
@@ -110,7 +113,7 @@ func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput)
 	if svc.ApprovalRequired {
 		s.notifier.Notify(ctx, notify.Event{
 			JobRef: created.Ref, Kind: "approval_needed", Category: svc.Category, Recipient: "#approvals",
-			Message: fmt.Sprintf("Approval needed for %s (%s), requested by %s.", svc.Name, created.Ref, actor.Name),
+			Message: fmt.Sprintf("Approval needed for %s (%s), requested by %s.", svc.Name, created.Ref, actor.User.Name),
 			Actions: []notify.Action{
 				{Label: "Approve", Action: "approve", Value: created.Ref},
 				{Label: "Reject", Action: "reject-approval", Value: created.Ref},
@@ -130,29 +133,32 @@ func (s *Service) Submit(ctx context.Context, actor models.User, in SubmitInput)
 }
 
 // Approve resolves an HOD approval gate (spec §3.6).
-func (s *Service) Approve(ctx context.Context, actor models.User, ref, decision, comment string) (*models.JobCard, error) {
-	if !roleIn(actor, models.RoleHODManager) {
-		return nil, errf(403, "only an HOD/Manager may approve")
-	}
+func (s *Service) Approve(ctx context.Context, actor rbac.Principal, ref, decision, comment string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
+	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionApprove, requesterSide(jc)) {
+		return nil, errf(403, "you can't approve requests from this department")
+	}
+	if jc.RequesterID == actor.User.ID {
+		return nil, errf(403, "you can't approve your own request")
 	}
 	if !jc.Approval.Required || jc.Status != models.StatusPendingApproval {
 		return nil, errf(409, "request is not awaiting approval")
 	}
 	jc.Approval.Decision = decision
-	jc.Approval.ByID = actor.ID
+	jc.Approval.ByID = actor.User.ID
 	jc.Approval.At = time.Now().UTC()
 	jc.Approval.Comment = comment
 
 	switch decision {
 	case "approve":
-		jc.Log(actor.ID, actor.Role, models.StatusUnderReview, "Approved by HOD; entering queue")
+		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusUnderReview, "Approved by HOD; entering queue")
 	case "reject":
-		jc.Log(actor.ID, actor.Role, models.StatusRejected, "Rejected by HOD: "+comment)
+		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusRejected, "Rejected by HOD: "+comment)
 	case "more_info":
-		jc.Log(actor.ID, actor.Role, models.StatusPendingApproval, "More information requested: "+comment)
+		jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusPendingApproval, "More information requested: "+comment)
 	default:
 		return nil, errf(400, "decision must be approve, reject, or more_info")
 	}
@@ -161,97 +167,100 @@ func (s *Service) Approve(ctx context.Context, actor models.User, ref, decision,
 }
 
 // Acknowledge is the assignee picking up the card in their queue (spec §3.4).
-func (s *Service) Acknowledge(ctx context.Context, actor models.User, ref string) (*models.JobCard, error) {
-	if !roleIn(actor, models.RoleDeptStaff, models.RoleLGHITReviewer, models.RoleZTETechnician, models.RoleCompanyAdmin) {
-		return nil, errf(403, "not a queue handler")
-	}
+func (s *Service) Acknowledge(ctx context.Context, actor rbac.Principal, ref string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionFulfil, handlingSide(jc)) {
+		return nil, errf(403, "you don't handle requests for this department")
+	}
 	if jc.Status != models.StatusUnderReview && jc.Status != models.StatusForwarded {
 		return nil, errf(409, "request cannot be acknowledged from %s", jc.Status)
 	}
-	jc.AssigneeID = actor.ID
-	jc.Log(actor.ID, actor.Role, models.StatusAcknowledged, "Acknowledged by assignee")
+	jc.AssigneeID = actor.User.ID
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusAcknowledged, "Acknowledged by assignee")
 	return s.persist(ctx, actor, jc, "jobcard.acknowledged",
 		fmt.Sprintf("Your request %s was acknowledged.", ref))
 }
 
 // Start moves an acknowledged card into active work (spec §3.5).
-func (s *Service) Start(ctx context.Context, actor models.User, ref string) (*models.JobCard, error) {
+func (s *Service) Start(ctx context.Context, actor rbac.Principal, ref string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionFulfil, handlingSide(jc)) {
+		return nil, errf(403, "you don't handle requests for this department")
+	}
 	if jc.Status != models.StatusAcknowledged {
 		return nil, errf(409, "request must be acknowledged before starting")
 	}
-	jc.Log(actor.ID, actor.Role, models.StatusInProgress, "Work started")
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusInProgress, "Work started")
 	return s.persist(ctx, actor, jc, "jobcard.in_progress",
 		fmt.Sprintf("Your request %s is now in progress.", ref))
 }
 
 // Forward moves a card from the LGH IT review queue to ZTE (spec §3.3 second tier).
-func (s *Service) Forward(ctx context.Context, actor models.User, ref, note string) (*models.JobCard, error) {
-	if !roleIn(actor, models.RoleLGHITReviewer) {
-		return nil, errf(403, "only an LGH IT reviewer may forward to ZTE")
-	}
+func (s *Service) Forward(ctx context.Context, actor rbac.Principal, ref, note string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
+	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionReview, handlingSide(jc)) {
+		return nil, errf(403, "you need IT review permission to forward to ZTE")
 	}
 	if jc.Queue != models.QueueLGHIT {
 		return nil, errf(409, "request is not in the LGH IT review queue")
 	}
 	jc.Queue = models.QueueZTE
 	jc.AssigneeID = "" // ZTE re-acknowledges
-	jc.Log(actor.ID, actor.Role, models.StatusForwarded, "Forwarded to ZTE: "+note)
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusForwarded, "Forwarded to ZTE: "+note)
 	return s.persist(ctx, actor, jc, "jobcard.forwarded_zte",
 		fmt.Sprintf("Your request %s was approved by LGH IT and forwarded to ZTE.", ref))
 }
 
 // RejectReview rejects a card during LGH IT review (spec §3.3).
-func (s *Service) RejectReview(ctx context.Context, actor models.User, ref, note string) (*models.JobCard, error) {
-	if !roleIn(actor, models.RoleLGHITReviewer) {
-		return nil, errf(403, "only an LGH IT reviewer may reject here")
-	}
+func (s *Service) RejectReview(ctx context.Context, actor rbac.Principal, ref, note string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionReview, handlingSide(jc)) {
+		return nil, errf(403, "you need IT review permission to reject here")
+	}
 	if jc.Queue != models.QueueLGHIT {
 		return nil, errf(409, "request is not in the LGH IT review queue")
 	}
-	jc.Log(actor.ID, actor.Role, models.StatusRejected, "Rejected by LGH IT: "+note)
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusRejected, "Rejected by LGH IT: "+note)
 	return s.persist(ctx, actor, jc, "jobcard.rejected",
 		fmt.Sprintf("Your request %s was rejected by LGH IT review.", ref))
 }
 
 // Complete marks the job done and prompts for CSAT (spec §3.7–3.8).
-func (s *Service) Complete(ctx context.Context, actor models.User, ref, notes string) (*models.JobCard, error) {
-	if !roleIn(actor, models.RoleDeptStaff, models.RoleLGHITReviewer, models.RoleZTETechnician, models.RoleCompanyAdmin) {
-		return nil, errf(403, "not a queue handler")
-	}
+func (s *Service) Complete(ctx context.Context, actor rbac.Principal, ref, notes string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
+	if !actor.CanOn(rbac.ModRequests, rbac.ActionFulfil, handlingSide(jc)) {
+		return nil, errf(403, "you don't handle requests for this department")
+	}
 	if jc.Status != models.StatusInProgress && jc.Status != models.StatusAcknowledged {
 		return nil, errf(409, "request cannot be completed from %s", jc.Status)
 	}
-	jc.Log(actor.ID, actor.Role, models.StatusCompleted, "Completed: "+notes)
+	jc.Log(actor.User.ID, actor.User.PrimaryRole(), models.StatusCompleted, "Completed: "+notes)
 	return s.persist(ctx, actor, jc, "jobcard.completed",
 		fmt.Sprintf("Your request %s is complete. Please rate your experience.", ref))
 }
 
 // SubmitCSAT records the requester's satisfaction rating (spec §3.8).
-func (s *Service) SubmitCSAT(ctx context.Context, actor models.User, ref string, rating int, comment string) (*models.JobCard, error) {
+func (s *Service) SubmitCSAT(ctx context.Context, actor rbac.Principal, ref string, rating int, comment string) (*models.JobCard, error) {
 	jc, e := s.get(ctx, ref)
 	if e != nil {
 		return nil, e
 	}
-	if jc.RequesterID != actor.ID {
+	if jc.RequesterID != actor.User.ID {
 		return nil, errf(403, "only the requester may rate this request")
 	}
 	if jc.Status != models.StatusCompleted {
@@ -265,7 +274,7 @@ func (s *Service) SubmitCSAT(ctx context.Context, actor models.User, ref string,
 	if err := s.store.UpdateJobCard(ctx, jc); err != nil {
 		return nil, errf(500, "could not save rating")
 	}
-	_ = audit.Record(ctx, s.store, actor, "jobcard.csat", "jobcard:"+ref, map[string]any{"rating": rating})
+	_ = audit.Record(ctx, s.store, actor.User, "jobcard.csat", "jobcard:"+ref, map[string]any{"rating": rating})
 	return jc, nil
 }
 
@@ -283,23 +292,38 @@ func (s *Service) get(ctx context.Context, ref string) (*models.JobCard, *Error)
 }
 
 // persist saves the card, writes the audit line, and fans out the notification.
-func (s *Service) persist(ctx context.Context, actor models.User, jc *models.JobCard, action, msg string) (*models.JobCard, error) {
+func (s *Service) persist(ctx context.Context, actor rbac.Principal, jc *models.JobCard, action, msg string) (*models.JobCard, error) {
 	if err := s.store.UpdateJobCard(ctx, jc); err != nil {
 		return nil, errf(500, "could not update request")
 	}
-	_ = audit.Record(ctx, s.store, actor, action, "jobcard:"+jc.Ref, map[string]any{"status": jc.Status})
+	_ = audit.Record(ctx, s.store, actor.User, action, "jobcard:"+jc.Ref, map[string]any{"status": jc.Status})
 	s.notifier.Notify(ctx, notify.Event{JobRef: jc.Ref, Kind: string(jc.Status), Recipient: jc.RequesterEmail, Message: msg, Category: jc.Category})
 	return jc, nil
 }
 
-func roleIn(u models.User, roles ...models.Role) bool {
-	if u.Role == models.RoleGroupSuperAdmin {
+// requesterSide is a request seen from the requester's department (approval).
+func requesterSide(jc *models.JobCard) rbac.Target {
+	return rbac.Target{TenantID: jc.TenantID, Department: jc.RequesterDept}
+}
+
+// handlingSide is a request seen from the department that fulfils it.
+func handlingSide(jc *models.JobCard) rbac.Target {
+	return rbac.Target{TenantID: jc.TenantID, Department: jc.HandlingDept}
+}
+
+// CanWork reports whether the principal may perform a workflow step
+// (review or fulfil) on a request.
+func CanWork(p rbac.Principal, a rbac.Action, jc *models.JobCard) bool {
+	return p.CanOn(rbac.ModRequests, a, handlingSide(jc))
+}
+
+// CanView reports whether the principal may see a request: their own, or one
+// within their view scope from either the requesting or the handling side.
+func CanView(p rbac.Principal, jc *models.JobCard) bool {
+	t := requesterSide(jc)
+	t.OwnerIDs = []string{jc.RequesterID, jc.AssigneeID}
+	if p.CanOn(rbac.ModRequests, rbac.ActionView, t) {
 		return true
 	}
-	for _, r := range roles {
-		if u.Role == r {
-			return true
-		}
-	}
-	return false
+	return p.CanOn(rbac.ModRequests, rbac.ActionView, handlingSide(jc))
 }

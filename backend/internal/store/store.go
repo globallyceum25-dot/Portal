@@ -6,14 +6,50 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"lyceumconnect/backend/internal/models"
 )
 
+// ErrConflict is returned when a create would duplicate a unique key.
+var ErrConflict = errors.New("already exists")
+
+// UserFilter narrows ListUsers. Zero values mean "any".
+type UserFilter struct {
+	Status   models.AccountStatus
+	TenantID string // company the account belongs to, or (for pending) asked for
+	RoleID   string
+}
+
 type Store interface {
-	// Identity
+	// Accounts. Get* return (nil, nil) when nothing matches. CreateUser fails
+	// with ErrConflict if the email is already registered.
+	GetUser(ctx context.Context, id string) (*models.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
-	UpsertUser(ctx context.Context, u *models.User) (*models.User, error)
+	CreateUser(ctx context.Context, u *models.User) (*models.User, error)
+	UpdateUser(ctx context.Context, u *models.User) error
+	DeleteUser(ctx context.Context, id string) error
+	ListUsers(ctx context.Context, f UserFilter) ([]models.User, error)
+
+	// Sign-in identities. An account is linked to at most one subject per
+	// provider (e.g. its Supabase user ID), and a subject to one account.
+	// LinkIdentity returns ErrConflict if either side is already linked
+	// differently.
+	GetUserByIdentity(ctx context.Context, provider, subject string) (*models.User, error)
+	IdentityOf(ctx context.Context, userID, provider string) (string, error)
+	LinkIdentity(ctx context.Context, userID, provider, subject string) error
+
+	// Roles (RBAC). TenantID "" = group-wide role.
+	ListRoles(ctx context.Context) ([]models.RoleDef, error)
+	GetRole(ctx context.Context, id string) (*models.RoleDef, error)
+	CreateRole(ctx context.Context, r *models.RoleDef) (*models.RoleDef, error)
+	UpdateRole(ctx context.Context, r *models.RoleDef) error
+	DeleteRole(ctx context.Context, id string) error
+
+	// Companies (tenants).
+	ListTenants(ctx context.Context) ([]models.Tenant, error)
+	GetTenant(ctx context.Context, id string) (*models.Tenant, error)
+	CreateTenant(ctx context.Context, t *models.Tenant) (*models.Tenant, error)
 
 	// Audit trail (spec §3.9)
 	CreateAudit(ctx context.Context, e models.AuditEntry) error

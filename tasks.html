@@ -307,11 +307,11 @@
             </select>
             
             <!-- Send Bulk Reminders button -->
-            <button class="btn btn-outline" id="bulkRemindBtn" onclick="dispatchBulkReminders()" style="height: 38px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--primary-200); color: var(--primary); background: var(--primary-50)">
+            <button class="btn btn-outline" id="bulkRemindBtn" data-requires="tasks.update" onclick="dispatchBulkReminders()" style="height: 38px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--primary-200); color: var(--primary); background: var(--primary-50)">
               🔔 Send Reminders
             </button>
 
-            <button class="btn btn-primary" onclick="openCreateModal()" style="height: 38px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px">
+            <button class="btn btn-primary" onclick="openCreateModal()" data-requires="tasks.create" style="height: 38px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px">
               ➕ Add Task
             </button>
           </div>
@@ -367,7 +367,7 @@
     </div>
     <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border-light)">
       <button class="btn btn-secondary btn-sm" onclick="closeModal('createTaskModal')">Cancel</button>
-      <button class="btn btn-primary btn-sm" onclick="createTaskManually()">Create Task</button>
+      <button data-requires="tasks.create" class="btn btn-primary btn-sm" onclick="createTaskManually()">Create Task</button>
     </div>
   </div>
 </div>
@@ -406,7 +406,7 @@
     </div>
     <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border-light)">
       <button class="btn btn-secondary btn-sm" onclick="closeModal('editTaskModal')">Cancel</button>
-      <button class="btn btn-primary btn-sm" onclick="saveTaskEdit()">Save Changes</button>
+      <button data-requires="tasks.update" class="btn btn-primary btn-sm" onclick="saveTaskEdit()">Save Changes</button>
     </div>
   </div>
 </div>

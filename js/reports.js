@@ -1,6 +1,6 @@
 /* ============================================================
    LYCEUM CONNECT — Dashboards & Reports
-   Live backend analytics for HOD / admin roles. Anyone else (or
+   Live backend analytics for accounts with reports.view. Anyone else (or
    no backend) sees empty charts — never invented figures.
    ============================================================ */
 (function () {
@@ -8,7 +8,6 @@
   var C = window.LCCharts || {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-  var ADMIN_ROLES = ['hod_manager', 'company_admin', 'group_super_admin'];
 
   /* ---------------- empty model (no data) ---------------- */
   var EMPTY = {
@@ -37,10 +36,9 @@
 
   async function load(animate) {
     var scope = $('scopePill');
-    var claims = window.LC && LC.claims && LC.claims();
-    var role = claims && claims.role;
     var live = null;
-    if (window.LC && LC.token && LC.token() && await safeHealth() && ADMIN_ROLES.indexOf(role) > -1) {
+    var access = (window.LC && LC.token && LC.token() && await safeHealth()) ? await LC.access() : null;
+    if (access && access.permissions && access.permissions['reports.view']) {
       try { live = await LC.get('/api/reports/overview'); } catch (e) { live = null; }
     }
     if (live) {
@@ -52,7 +50,7 @@
       state.mode = 'empty'; state.data = EMPTY;
       scope.className = 'rp-scope demo';
       scope.innerHTML = '<span class="dot"></span> No data';
-      note('Reports are available to HOD / Admin roles. Sign in with one of those roles (backend running) to load live, group-wide analytics.');
+      note('Reports need the “Dashboards & reports: view” permission. Ask your administrator if you need them.');
     }
     render();
     loadInsights();
@@ -178,7 +176,7 @@
     $('engineBadge').textContent = engine;
     if (!insights.length) {
       listEl.innerHTML = '<div class="rp-iitem"><span class="rp-sev sev-info"></span><div><div class="rp-iitem-t">No insights yet</div>' +
-        '<div class="rp-iitem-d">' + (state.mode === 'live' ? 'Insights appear once there is request and task activity to analyse.' : 'Insights are generated from live data for HOD / Admin roles.') + '</div></div></div>';
+        '<div class="rp-iitem-d">' + (state.mode === 'live' ? 'Insights appear once there is request and task activity to analyse.' : 'Insights are generated from live data for people with access to reports.') + '</div></div></div>';
     } else listEl.innerHTML = insights.map(function (i) {
       return '<div class="rp-iitem"><span class="rp-sev sev-' + (i.severity || 'info') + '"></span>' +
         '<div><div class="rp-iitem-t">' + esc(i.title) + '</div><div class="rp-iitem-d">' + esc(i.detail) + '</div></div></div>';
@@ -197,7 +195,7 @@
     if (state.mode === 'live') {
       try { var d = await LC.post('/api/reports/ask', { question: q }); answer = d.answer; } catch (e) { answer = 'Sorry, I could not answer that.'; }
     } else {
-      answer = 'Ask the data is available to HOD / Admin roles signed in with the backend running.';
+      answer = 'Asking the data needs access to reports, with the portal backend running.';
     }
     box.textContent = answer;
     btn.disabled = false; btn.textContent = 'Ask';

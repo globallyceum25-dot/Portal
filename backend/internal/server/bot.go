@@ -28,13 +28,14 @@ type botAskReq struct {
 }
 
 func (a *botAPI) ask(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
+	p, _ := middleware.CurrentPrincipal(c)
+	u := p.User
 	var body botAskReq
 	if err := c.Bind(&body); err != nil || body.Question == "" {
 		return httpx.Err(c, http.StatusBadRequest, "question is required")
 	}
 
-	ans, err := a.assistant.Ask(c.Request().Context(), u, body.Question)
+	ans, err := a.assistant.Ask(c.Request().Context(), p, body.Question)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "the assistant could not answer")
 	}
@@ -43,7 +44,7 @@ func (a *botAPI) ask(c echo.Context) error {
 	_, _ = a.store.CreateBotLog(c.Request().Context(), &models.BotConversationLog{
 		TenantID:  u.TenantID,
 		ActorID:   u.ID,
-		ActorRole: u.Role,
+		ActorRole: u.PrimaryRole(),
 		Turns: []models.BotTurn{{
 			Question: pii.Mask(body.Question),
 			Answer:   pii.Mask(ans.Text),

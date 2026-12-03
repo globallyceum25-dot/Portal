@@ -17,7 +17,10 @@ import (
 // backend spine runs and is demonstrable without a Postgres instance.
 type Memory struct {
 	mu       sync.RWMutex
-	users    map[string]*models.User    // keyed by lowercased email
+	users    map[string]*models.User    // keyed by id
+	roles    map[string]*models.RoleDef // keyed by id
+	tenants  map[string]models.Tenant   // keyed by id
+	idents   map[string]string          // provider+"\x00"+subject → user id
 	audits   []models.AuditEntry
 	services map[string]models.Service       // keyed by service id
 	jobs     map[string]*models.JobCard      // keyed by ref
@@ -36,6 +39,9 @@ type Memory struct {
 func NewMemory() *Memory {
 	m := &Memory{
 		users:    make(map[string]*models.User),
+		roles:    make(map[string]*models.RoleDef),
+		idents:   make(map[string]string),
+		tenants:  map[string]models.Tenant{models.GroupTenantID: {ID: models.GroupTenantID, Name: "Lyceum Global Holdings", Slug: models.GroupTenantID}},
 		services: make(map[string]models.Service),
 		jobs:     make(map[string]*models.JobCard),
 		docs:     make(map[string]*models.Document),
@@ -63,37 +69,241 @@ func seedServices() []models.Service {
 	}
 }
 
-func (m *Memory) Kind() string                     { return "memory" }
-func (m *Memory) Ping(ctx context.Context) error   { return nil }
-func (m *Memory) Close()                            {}
+func (m *Memory) Kind() string                   { return "memory" }
+func (m *Memory) Ping(ctx context.Context) error { return nil }
+func (m *Memory) Close()                         {}
 
-func (m *Memory) GetUserByEmail(_ context.Context, email string) (*models.User, error) {
+func copyUser(u *models.User) *models.User {
+	cp := *u
+	cp.RoleIDs = append([]string(nil), u.RoleIDs...)
+	return &cp
+}
+
+func copyRole(r *models.RoleDef) *models.RoleDef {
+	cp := *r
+	cp.Grants = append([]models.Grant(nil), r.Grants...)
+	return &cp
+}
+
+func (m *Memory) GetUser(_ context.Context, id string) (*models.User, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	if u, ok := m.users[strings.ToLower(email)]; ok {
-		cp := *u
-		return &cp, nil
+	if u, ok := m.users[id]; ok {
+		return copyUser(u), nil
 	}
 	return nil, nil
 }
 
-func (m *Memory) UpsertUser(_ context.Context, u *models.User) (*models.User, error) {
+func (m *Memory) GetUserByEmail(_ context.Context, email string) (*models.User, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, u := range m.users {
+		if strings.EqualFold(u.Email, strings.TrimSpace(email)) {
+			return copyUser(u), nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *Memory) CreateUser(_ context.Context, u *models.User) (*models.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	key := strings.ToLower(u.Email)
-	if existing, ok := m.users[key]; ok {
-		existing.Name = u.Name
-		existing.TenantID = u.TenantID
-		existing.Role = u.Role
-		cp := *existing
-		return &cp, nil
+	for _, x := range m.users {
+		if strings.EqualFold(x.Email, strings.TrimSpace(u.Email)) {
+			return nil, ErrConflict
+		}
 	}
-	u.ID = "usr_" + randID()
-	u.CreatedAt = time.Now().UTC()
-	cp := *u
-	m.users[key] = &cp
-	out := *u
-	return &out, nil
+	cp := copyUser(u)
+	cp.ID = "usr_" + randID()
+	cp.CreatedAt = time.Now().UTC()
+	cp.UpdatedAt = cp.CreatedAt
+	m.users[cp.ID] = cp
+	return copyUser(cp), nil
+}
+
+func (m *Memory) UpdateUser(_ context.Context, u *models.User) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.users[u.ID]; !ok {
+		return fmt.Errorf("no user %s", u.ID)
+	}
+	cp := copyUser(u)
+	cp.UpdatedAt = time.Now().UTC()
+	m.users[u.ID] = cp
+	return nil
+}
+
+func (m *Memory) DeleteUser(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.users, id)
+	return nil
+}
+
+func (m *Memory) ListUsers(_ context.Context, f UserFilter) ([]models.User, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []models.User
+	for _, u := range m.users {
+		if f.Status != "" && u.Status != f.Status {
+			continue
+		}
+		if f.TenantID != "" && u.TenantID != f.TenantID && u.RequestedTenantID != f.TenantID {
+			continue
+		}
+		if f.RoleID != "" && !models.Contains(u.RoleIDs, f.RoleID) {
+			continue
+		}
+		out = append(out, *copyUser(u))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
+}
+
+func identKey(provider, subject string) string { return provider + "\x00" + subject }
+
+func (m *Memory) GetUserByIdentity(_ context.Context, provider, subject string) (*models.User, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if id, ok := m.idents[identKey(provider, subject)]; ok {
+		if u, ok := m.users[id]; ok {
+			return copyUser(u), nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *Memory) IdentityOf(_ context.Context, userID, provider string) (string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for k, id := range m.idents {
+		if id == userID && strings.HasPrefix(k, provider+"\x00") {
+			return strings.TrimPrefix(k, provider+"\x00"), nil
+		}
+	}
+	return "", nil
+}
+
+func (m *Memory) LinkIdentity(_ context.Context, userID, provider, subject string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.idents[identKey(provider, subject)]; ok {
+		if id == userID {
+			return nil
+		}
+		return ErrConflict
+	}
+	for k, id := range m.idents {
+		if id == userID && strings.HasPrefix(k, provider+"\x00") {
+			return ErrConflict
+		}
+	}
+	m.idents[identKey(provider, subject)] = userID
+	return nil
+}
+
+func (m *Memory) ListRoles(_ context.Context) ([]models.RoleDef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]models.RoleDef, 0, len(m.roles))
+	for _, r := range m.roles {
+		out = append(out, *copyRole(r))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func (m *Memory) GetRole(_ context.Context, id string) (*models.RoleDef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if r, ok := m.roles[id]; ok {
+		return copyRole(r), nil
+	}
+	return nil, nil
+}
+
+func (m *Memory) CreateRole(_ context.Context, r *models.RoleDef) (*models.RoleDef, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := copyRole(r)
+	if cp.ID == "" {
+		cp.ID = "rol_" + randID()
+	}
+	if _, exists := m.roles[cp.ID]; exists || m.roleNameTaken(cp) {
+		return nil, ErrConflict
+	}
+	cp.CreatedAt = time.Now().UTC()
+	cp.UpdatedAt = cp.CreatedAt
+	m.roles[cp.ID] = cp
+	return copyRole(cp), nil
+}
+
+func (m *Memory) UpdateRole(_ context.Context, r *models.RoleDef) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.roles[r.ID]; !ok {
+		return fmt.Errorf("no role %s", r.ID)
+	}
+	if m.roleNameTaken(r) {
+		return ErrConflict
+	}
+	cp := copyRole(r)
+	cp.UpdatedAt = time.Now().UTC()
+	m.roles[r.ID] = cp
+	return nil
+}
+
+// roleNameTaken mirrors the Postgres unique index: names are unique per company.
+func (m *Memory) roleNameTaken(r *models.RoleDef) bool {
+	for _, x := range m.roles {
+		if x.ID != r.ID && x.TenantID == r.TenantID && strings.EqualFold(x.Name, r.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Memory) DeleteRole(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.roles, id)
+	return nil
+}
+
+func (m *Memory) ListTenants(_ context.Context) ([]models.Tenant, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]models.Tenant, 0, len(m.tenants))
+	for _, t := range m.tenants {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func (m *Memory) GetTenant(_ context.Context, id string) (*models.Tenant, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if t, ok := m.tenants[id]; ok {
+		return &t, nil
+	}
+	return nil, nil
+}
+
+func (m *Memory) CreateTenant(_ context.Context, t *models.Tenant) (*models.Tenant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.tenants[t.ID]; ok {
+		return nil, ErrConflict
+	}
+	for _, x := range m.tenants {
+		if strings.EqualFold(x.Slug, t.Slug) {
+			return nil, ErrConflict
+		}
+	}
+	m.tenants[t.ID] = *t
+	cp := *t
+	return &cp, nil
 }
 
 func (m *Memory) CreateAudit(_ context.Context, e models.AuditEntry) error {
@@ -217,7 +427,7 @@ func (m *Memory) ListDocuments(_ context.Context, tenantID string) ([]models.Doc
 	defer m.mu.RUnlock()
 	var out []models.Document
 	for _, d := range m.docs {
-		if d.TenantID == "lgh" || d.TenantID == tenantID {
+		if tenantID == "" || d.TenantID == models.GroupTenantID || d.TenantID == tenantID {
 			out = append(out, *d)
 		}
 	}
@@ -250,7 +460,7 @@ func (m *Memory) ListAnnouncements(_ context.Context, tenantID string) ([]models
 	defer m.mu.RUnlock()
 	var out []models.Announcement
 	for _, a := range m.anns {
-		if a.TenantID == "lgh" || a.TenantID == tenantID {
+		if tenantID == "" || a.TenantID == models.GroupTenantID || a.TenantID == tenantID {
 			out = append(out, *a)
 		}
 	}

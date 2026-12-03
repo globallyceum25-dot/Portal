@@ -76,6 +76,8 @@ type JobCard struct {
 	RequesterID    string            `json:"requester_id"`
 	RequesterName  string            `json:"requester_name"`
 	RequesterEmail string            `json:"requester_email"`
+	RequesterDept  string            `json:"requester_department,omitempty"` // department-scoped approval
+	HandlingDept   string            `json:"handling_department,omitempty"`  // department that fulfils it (from the service)
 	Priority       string            `json:"priority"`
 	Fields         map[string]string `json:"fields"` // form answers, PII-masked
 	Status         JobStatus         `json:"status"`

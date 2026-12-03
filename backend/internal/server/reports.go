@@ -9,7 +9,7 @@ import (
 	"lyceumconnect/backend/internal/audit"
 	"lyceumconnect/backend/internal/httpx"
 	"lyceumconnect/backend/internal/middleware"
-	"lyceumconnect/backend/internal/models"
+	"lyceumconnect/backend/internal/rbac"
 	"lyceumconnect/backend/internal/store"
 )
 
@@ -23,19 +23,17 @@ type reportsAPI struct {
 	narrator analytics.Narrator
 }
 
-// scope returns the tenant a caller may report on: empty (all companies) for the
-// Group Super Admin, otherwise the caller's own tenant.
-func reportScope(u models.User) string {
-	if u.Role == models.RoleGroupSuperAdmin {
-		return ""
-	}
-	return u.TenantID
+// reportScope is the company a caller may report on, from the scope of their
+// reports permission: "" (every company) at group scope, else their own.
+func reportScope(c echo.Context, a rbac.Action) string {
+	p, _ := middleware.CurrentPrincipal(c)
+	tenant, _ := p.TenantFilter(rbac.ModReports, a)
+	return tenant
 }
 
 // overview returns the full dashboard metrics payload.
 func (a *reportsAPI) overview(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	r, err := a.builder.Build(c.Request().Context(), reportScope(u))
+	r, err := a.builder.Build(c.Request().Context(), reportScope(c, rbac.ActionView))
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not build report")
 	}
@@ -45,8 +43,7 @@ func (a *reportsAPI) overview(c echo.Context) error {
 // insights returns the report plus AI-generated natural-language insight
 // summaries (grounded in the report figures, spec §13.6).
 func (a *reportsAPI) insights(c echo.Context) error {
-	u, _ := middleware.CurrentUser(c)
-	r, err := a.builder.Build(c.Request().Context(), reportScope(u))
+	r, err := a.builder.Build(c.Request().Context(), reportScope(c, rbac.ActionView))
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not build report")
 	}
@@ -70,7 +67,7 @@ func (a *reportsAPI) ask(c echo.Context) error {
 	if err := c.Bind(&body); err != nil || body.Question == "" {
 		return httpx.Err(c, http.StatusBadRequest, "question is required")
 	}
-	r, err := a.builder.Build(c.Request().Context(), reportScope(u))
+	r, err := a.builder.Build(c.Request().Context(), reportScope(c, rbac.ActionView))
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not build report")
 	}

@@ -321,7 +321,7 @@ window.renderTasksList = function renderTasksList() {
     return `
       <div style="background:var(--bg-secondary); border:1px solid var(--border); border-left:3px solid ${prediction.color}; border-radius:var(--radius-md); padding:14px var(--space-4); display:flex; align-items:center; justify-content:space-between; gap:16px">
         <div style="display:flex; align-items:center; gap:var(--space-3); flex:1">
-          <input type="checkbox" ${task.completed ? 'checked' : ''} onclick="toggleTaskStatus(${jsArg(task.id)})" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
+          <input type="checkbox" data-requires="tasks.update" ${task.completed ? 'checked' : ''} onclick="toggleTaskStatus(${jsArg(task.id)})" style="width:18px; height:18px; cursor:pointer; accent-color:var(--primary)">
           <div style="flex:1">
             <div style="font-weight:600; font-size:14px; ${textStyle}">${escHtml(task.title)}</div>
             <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
@@ -346,7 +346,7 @@ window.renderTasksList = function renderTasksList() {
           <span class="badge ${priorityClass}" style="font-size:10px; font-weight:700">${escHtml(task.priority)}</span>
 
           <div style="position:relative; display:inline-block">
-            <button class="btn btn-outline btn-sm btn-icon" data-remind-btn="${escHtml(task.id)}" onclick="toggleReminderMenu(${jsArg(task.id)}, event)" style="gap:4px; font-size:11.5px; padding:4px 10px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
+            <button class="btn btn-outline btn-sm btn-icon" data-requires="tasks.update" data-remind-btn="${escHtml(task.id)}" onclick="toggleReminderMenu(${jsArg(task.id)}, event)" style="gap:4px; font-size:11.5px; padding:4px 10px; height:28px" title="Send Reminder" ${task.completed ? 'disabled' : ''}>
               🔔 Remind
             </button>
             <div id="reminder-menu-${escHtml(task.id)}" class="reminder-dropdown-menu">
@@ -355,8 +355,8 @@ window.renderTasksList = function renderTasksList() {
             </div>
           </div>
 
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="openEditModal(${jsArg(task.id)})" style="padding:4px 8px" title="Edit Task">✏️</button>
-          <button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTaskItem(${jsArg(task.id)})" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-requires="tasks.update" onclick="openEditModal(${jsArg(task.id)})" style="padding:4px 8px" title="Edit Task">✏️</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-requires="tasks.delete" onclick="deleteTaskItem(${jsArg(task.id)})" style="color:var(--error); padding:4px 8px" title="Delete Task">🗑️</button>
         </div>
       </div>
     `;
