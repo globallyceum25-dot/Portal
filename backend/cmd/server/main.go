@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"log"
+	_ "time/tzdata" // reference years follow REF_TIMEZONE even where the OS has no zone data
 
 	"lyceumconnect/backend/internal/access"
 	"lyceumconnect/backend/internal/catalog"

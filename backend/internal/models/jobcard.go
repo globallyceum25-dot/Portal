@@ -56,7 +56,7 @@ type CSAT struct {
 // JobCard is the structured ticket auto-created on submission (spec §3.2). It is
 // the aggregate root of the lifecycle: timeline, approval, and CSAT hang off it.
 type JobCard struct {
-	Ref            string            `json:"ref"` // e.g. REQ-2026-0001
+	Ref            string            `json:"ref"` // e.g. HR-2026-000045 (category code, year, number)
 	TenantID       string            `json:"tenant_id"`
 	ServiceID      string            `json:"service_id"`
 	ServiceName    string            `json:"service_name"`

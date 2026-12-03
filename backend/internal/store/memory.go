@@ -25,6 +25,7 @@ type Memory struct {
 	forms    map[string]models.ServiceForm // serviceID+"#"+version
 	uploads  map[string]*models.Upload
 	blobs    map[string]blob
+	counters map[string]int64 // prefix|year → last reference number
 	audits   []models.AuditEntry
 	services map[string]models.Service       // keyed by service id
 	jobs     map[string]*models.JobCard      // keyed by ref
@@ -49,6 +50,7 @@ func NewMemory() *Memory {
 		forms:    make(map[string]models.ServiceForm),
 		uploads:  make(map[string]*models.Upload),
 		blobs:    make(map[string]blob),
+		counters: make(map[string]int64),
 		tenants:  map[string]models.Tenant{models.GroupTenantID: {ID: models.GroupTenantID, Name: "Lyceum Global Holdings", Slug: models.GroupTenantID}},
 		services: make(map[string]models.Service),
 		jobs:     make(map[string]*models.JobCard),
@@ -514,8 +516,14 @@ func (m *Memory) GetBlob(_ context.Context, key string) ([]byte, string, error) 
 func (m *Memory) CreateJobCard(_ context.Context, j *models.JobCard) (*models.JobCard, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.refSeq++
-	j.Ref = fmt.Sprintf("REQ-%d-%04d", time.Now().Year(), m.refSeq)
+	if j.Ref == "" {
+		m.refSeq++
+		j.Ref = fmt.Sprintf("REQ-%d-%04d", time.Now().Year(), m.refSeq)
+	}
+	j.Ref = strings.ToUpper(j.Ref)
+	if _, exists := m.jobs[j.Ref]; exists {
+		return nil, ErrConflict
+	}
 	if j.CreatedAt.IsZero() {
 		j.CreatedAt = time.Now().UTC()
 	}
@@ -526,10 +534,18 @@ func (m *Memory) CreateJobCard(_ context.Context, j *models.JobCard) (*models.Jo
 	return &out, nil
 }
 
+func (m *Memory) NextRef(_ context.Context, prefix string, year int) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := fmt.Sprintf("%s|%d", prefix, year)
+	m.counters[k]++
+	return m.counters[k], nil
+}
+
 func (m *Memory) GetJobCard(_ context.Context, ref string) (*models.JobCard, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	if j, ok := m.jobs[ref]; ok {
+	if j, ok := m.jobs[strings.ToUpper(strings.TrimSpace(ref))]; ok {
 		cp := *j
 		return &cp, nil
 	}

@@ -30,6 +30,8 @@ type Config struct {
 	// attachments in a private Supabase Storage bucket. Server-side only.
 	SupabaseServiceKey string
 	AttachmentsBucket  string
+	// RefTimezone decides when a new year's reference numbers start.
+	RefTimezone string
 	// BootstrapSuperAdmins lists emails that become Group Super Admin on sign-in
 	// while no active Super Admin exists. Used once, to create the first admin.
 	BootstrapSuperAdmins []string
@@ -93,6 +95,7 @@ func Load() Config {
 		SupabaseURL:          strings.TrimRight(getenv("SUPABASE_URL", ""), "/"),
 		SupabaseServiceKey:   getenv("SUPABASE_SERVICE_ROLE_KEY", ""),
 		AttachmentsBucket:    getenv("ATTACHMENTS_BUCKET", "lyceum-request-files"),
+		RefTimezone:          getenv("REF_TIMEZONE", "Asia/Colombo"),
 		BootstrapSuperAdmins: splitList(getenv("BOOTSTRAP_SUPER_ADMINS", "")),
 		Entra: Entra{
 			TenantID:     getenv("ENTRA_TENANT_ID", ""),

@@ -1109,13 +1109,12 @@
       const now = new Date();
       const fmtDate = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
       const catMap = { 'it-support': 'IT', 'access-security': 'IT', 'hr-request': 'HR', 'facility-request': 'FM', 'admin-request': 'Admin' };
-      const suffix = (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
       const who = window.LCIdentity || {};
       let pri = String(priority).toLowerCase();
       if (pri === 'critical') pri = 'high';
       if (['high', 'medium', 'low'].indexOf(pri) === -1) pri = 'medium';
+      // No id: the database issues the reference (e.g. HR-2026-000045).
       const row = {
-        id: 'REQ-' + now.getFullYear() + '-' + suffix,
         service: selectedServiceLabel || 'General Request',
         cat: catMap[selectedService] || 'Admin',
         priority: pri, status: 'open', created: fmtDate(now),
@@ -1126,7 +1125,7 @@
       };
       const res = await LCData.insert('requests', row);
       if (res.error) { showToast('Submission failed', res.error.message || 'Could not save your request.', 'error'); return; }
-      showSuccess((res.data && res.data.id) || row.id);
+      showSuccess(res.data && res.data.id);
       return;
     }
 

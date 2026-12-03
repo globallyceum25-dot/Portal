@@ -80,9 +80,15 @@ type Store interface {
 	PutBlob(ctx context.Context, key, contentType string, data []byte) error
 	GetBlob(ctx context.Context, key string) ([]byte, string, error)
 
-	// Job Cards (spec §3.2). CreateJobCard assigns the reference number.
+	// Job Cards (spec §3.2). CreateJobCard uses j.Ref when it's set (the
+	// lifecycle issues references with NextRef) and returns ErrConflict if
+	// that reference already exists; with no Ref it assigns a legacy one.
 	CreateJobCard(ctx context.Context, j *models.JobCard) (*models.JobCard, error)
+	// GetJobCard looks a request up by reference, ignoring letter case.
 	GetJobCard(ctx context.Context, ref string) (*models.JobCard, error)
+	// NextRef returns the next number for a reference prefix in a year,
+	// atomically (1, 2, 3 … per prefix per year).
+	NextRef(ctx context.Context, prefix string, year int) (int64, error)
 	ListJobCardsByRequester(ctx context.Context, requesterID string) ([]models.JobCard, error)
 	ListJobCardsByQueue(ctx context.Context, tenantID string, queue models.Queue) ([]models.JobCard, error)
 	UpdateJobCard(ctx context.Context, j *models.JobCard) error

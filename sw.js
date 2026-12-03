@@ -9,7 +9,7 @@
    ============================================================ */
 'use strict';
 
-var VERSION = 'lc-pwa-v11';
+var VERSION = 'lc-pwa-v12';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 

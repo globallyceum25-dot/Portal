@@ -49,6 +49,34 @@ Category ─< Service ─< ServiceForm (versions)      JobCard
     resolution.
   - `lgh_it_review_required` sends it through LGH IT review to ZTE.
 
+### Reference numbers
+
+Every request and ticket gets a reference number when it's submitted:
+**category code – year – number**, for example `HR-2026-000045`.
+
+| Part | Rule |
+|---|---|
+| Category code | Set per category in **Categories** (2–5 letters, unique). Defaults: `HR`, `IT`, `FM` (facilities), `ADM` (administration), `KC` (knowledge), `COM` (communications). Services in a category without a code get `REQ`. |
+| Year | The calendar year in `REF_TIMEZONE` (default `Asia/Colombo`), so numbering restarts at local midnight on 1 January. |
+| Number | Counts from `000001` per code and year. Six digits, growing past `999999` rather than wrapping. |
+
+- **Issued by the server, never the browser.** One database row per code and
+  year (`ref_counters`) is incremented atomically, so two people submitting at
+  the same moment can't get the same number, and there are no gaps from
+  failed submissions in normal use.
+- **Never reused or changed.** A number that already exists (for example from
+  an import) is skipped. Changing a category's code only affects new requests;
+  old references keep working.
+- **Easy to quote.** Lookups ignore letter case, so `hr-2026-000045` finds
+  `HR-2026-000045`.
+- This follows ISO/IEC 20000-1 §8.6.2 and ITIL 4 incident and request
+  records: each record has a unique identifier for its whole life.
+
+The live portal's own request table (`public.requests`, used when the backend
+isn't running) issues numbers the same way, in the database
+(`supabase/migrations/0006_request_reference_numbers.sql`): IT → `IT`, HR →
+`HR`, FM → `FM`, Admin → `ADM`, anything else → `REQ`.
+
 ### Visibility (show or hide)
 
 Visibility controls what requesters can see. It's separate from the
@@ -171,6 +199,7 @@ POST   /admin/catalog/services/:id/visibility     {hidden, scope: everyone|compa
 POST   /admin/catalog/categories/:id/visibility   {hidden, scope: everyone|company}  (hides every service in it)
 POST   /admin/catalog/services/:id/hide | /show   group service, for my company (older shortcut)
 POST   /admin/catalog/categories           create · PUT /:id update · DELETE /:id (when empty)
+                                           body includes ref_prefix (reference code, e.g. "HR")
 ```
 
 ### Answer values

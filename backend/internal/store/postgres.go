@@ -685,13 +685,18 @@ func (p *Postgres) GetBlob(ctx context.Context, key string) ([]byte, string, err
 // normalisation; the columns that are queried/filtered are promoted to real
 // columns, the rest ride in the document.
 func (p *Postgres) CreateJobCard(ctx context.Context, j *models.JobCard) (*models.JobCard, error) {
-	var ref string
-	if err := p.pool.QueryRow(ctx,
-		`SELECT 'REQ-' || extract(year from now())::int || '-' || lpad(nextval('job_ref_seq')::text, 4, '0')`).
-		Scan(&ref); err != nil {
-		return nil, err
+	if j.Ref == "" {
+		// Legacy numbering (lpad never truncates here: values ≥ 10000 keep all digits).
+		var ref string
+		if err := p.pool.QueryRow(ctx,
+			`SELECT 'REQ-' || extract(year from now())::int || '-' ||
+			        CASE WHEN n < 10000 THEN lpad(n::text, 4, '0') ELSE n::text END
+			   FROM (SELECT nextval('job_ref_seq') AS n) s`).Scan(&ref); err != nil {
+			return nil, err
+		}
+		j.Ref = ref
 	}
-	j.Ref = ref
+	j.Ref = strings.ToUpper(j.Ref)
 	now := time.Now().UTC()
 	j.CreatedAt, j.UpdatedAt = now, now
 	doc, _ := json.Marshal(j)
@@ -699,6 +704,9 @@ func (p *Postgres) CreateJobCard(ctx context.Context, j *models.JobCard) (*model
 		`INSERT INTO job_cards (ref, tenant_id, requester_id, queue, status, doc)
 		 VALUES ($1,$2,$3,$4,$5,$6)`,
 		j.Ref, j.TenantID, j.RequesterID, j.Queue, j.Status, doc)
+	if isUniqueViolation(err) {
+		return nil, ErrConflict
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -706,9 +714,19 @@ func (p *Postgres) CreateJobCard(ctx context.Context, j *models.JobCard) (*model
 	return &out, nil
 }
 
+// NextRef increments the counter for a prefix and year in one statement, so
+// concurrent submissions never get the same number.
+func (p *Postgres) NextRef(ctx context.Context, prefix string, year int) (int64, error) {
+	var n int64
+	err := p.pool.QueryRow(ctx, `INSERT INTO ref_counters (prefix, year, last) VALUES ($1, $2, 1)
+		ON CONFLICT (prefix, year) DO UPDATE SET last = ref_counters.last + 1, updated_at = now()
+		RETURNING last`, prefix, year).Scan(&n)
+	return n, err
+}
+
 func (p *Postgres) GetJobCard(ctx context.Context, ref string) (*models.JobCard, error) {
 	var doc []byte
-	if err := p.pool.QueryRow(ctx, `SELECT doc FROM job_cards WHERE ref=$1`, ref).Scan(&doc); err != nil {
+	if err := p.pool.QueryRow(ctx, `SELECT doc FROM job_cards WHERE ref=$1`, strings.ToUpper(strings.TrimSpace(ref))).Scan(&doc); err != nil {
 		return nil, nil
 	}
 	var j models.JobCard

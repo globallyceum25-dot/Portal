@@ -5,6 +5,7 @@ package server
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
@@ -97,6 +98,9 @@ func New(cfg config.Config, s store.Store, acc *access.Service) *echo.Echo {
 
 	// Service Request lifecycle (spec §3).
 	lc := lifecycle.New(s, notifier)
+	if loc, err := time.LoadLocation(cfg.RefTimezone); err == nil {
+		lc.SetRefTimezone(loc)
+	}
 	reqs := &requestsAPI{store: s, lc: lc}
 	secure.GET("/services", reqs.listServices, need(rbac.ModCatalog, rbac.ActionView))
 

@@ -17,17 +17,17 @@ import (
 func DefaultCategories() []models.Category {
 	g := models.GroupTenantID
 	return []models.Category{
-		{ID: "hr", TenantID: g, Name: "Human Resources", Icon: "👥", Color: "#4F6EF7", Sort: 10,
+		{ID: "hr", TenantID: g, RefPrefix: "HR", Name: "Human Resources", Icon: "👥", Color: "#4F6EF7", Sort: 10,
 			Description: "Manage your HR needs, personnel info, and employee services."},
-		{ID: "it", TenantID: g, Name: "Information Technology", Icon: "💻", Color: "#8B5CF6", Sort: 20,
+		{ID: "it", TenantID: g, RefPrefix: "IT", Name: "Information Technology", Icon: "💻", Color: "#8B5CF6", Sort: 20,
 			Description: "Technical support, hardware, software, and IT infrastructure."},
-		{ID: "facility", TenantID: g, Name: "Facility Management", Icon: "🏢", Color: "#14B8A6", Sort: 30,
+		{ID: "facility", TenantID: g, RefPrefix: "FM", Name: "Facility Management", Icon: "🏢", Color: "#14B8A6", Sort: 30,
 			Description: "Building maintenance, facilities, and physical repairs."},
-		{ID: "admin", TenantID: g, Name: "Administration", Icon: "📋", Color: "#F59E0B", Sort: 40,
+		{ID: "admin", TenantID: g, RefPrefix: "ADM", Name: "Administration", Icon: "📋", Color: "#F59E0B", Sort: 40,
 			Description: "Administrative support, bookings, and logistics."},
-		{ID: "knowledge", TenantID: g, Name: "Knowledge Center", Icon: "📚", Color: "#22C55E", Sort: 50,
+		{ID: "knowledge", TenantID: g, RefPrefix: "KC", Name: "Knowledge Center", Icon: "📚", Color: "#22C55E", Sort: 50,
 			Description: "Access policies, SOP procedures, and templates."},
-		{ID: "comm", TenantID: g, Name: "Communications", Icon: "📣", Color: "#EF4444", Sort: 60,
+		{ID: "comm", TenantID: g, RefPrefix: "COM", Name: "Communications", Icon: "📣", Color: "#EF4444", Sort: 60,
 			Description: "Latest company circulars, events, and awards postings."},
 	}
 }
@@ -590,12 +590,25 @@ func (c *Service) EnsureDefaults(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	have := map[string]bool{}
-	for _, cat := range cats {
-		have[cat.ID] = true
+	have := map[string]*models.Category{}
+	used := map[string]bool{}
+	for i := range cats {
+		have[cats[i].ID] = &cats[i]
+		if cats[i].RefPrefix != "" {
+			used[cats[i].RefPrefix] = true
+		}
 	}
 	for _, cat := range DefaultCategories() {
-		if have[cat.ID] {
+		if cur := have[cat.ID]; cur != nil {
+			// Give categories created before reference codes existed their
+			// default code (only if no other category uses it).
+			if cur.RefPrefix == "" && cat.RefPrefix != "" && !used[cat.RefPrefix] {
+				cur.RefPrefix = cat.RefPrefix
+				used[cat.RefPrefix] = true
+				if err := c.store.UpsertCategory(ctx, cur); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		cat := cat

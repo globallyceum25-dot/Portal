@@ -1,0 +1,12 @@
+// Cloudflare Workers Builds config for the static portal (Worker billowing-wave-d845).
+// Publishes only the built site in dist/ (see `npm run build`), never the
+// repo root: backend source, migrations and docs stay out of the deploy.
+// Having this file also lets non-production branch builds
+// (`npx wrangler versions upload`) work, which need an explicit assets directory.
+{
+  "name": "billowing-wave-d845",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
