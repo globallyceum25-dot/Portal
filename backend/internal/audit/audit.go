@@ -16,7 +16,7 @@ func Record(ctx context.Context, s store.Store, actor models.User, action, targe
 	return s.CreateAudit(ctx, models.AuditEntry{
 		TenantID:  actor.TenantID,
 		ActorID:   actor.ID,
-		ActorRole: actor.Role,
+		ActorRole: actor.PrimaryRole(),
 		Action:    action,
 		Target:    target,
 		Meta:      meta,

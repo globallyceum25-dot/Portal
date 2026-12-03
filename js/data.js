@@ -4,9 +4,10 @@
    supabase/migrations/0001_portal_core.sql + 0002_portal_ops.sql.
 
    Read getters return { rows, source } where source is
-   'supabase' | 'fallback'. Callers pass a fallback so the UI keeps
-   working before the tables exist or when the visitor isn't signed
-   in with a real Supabase session.
+   'supabase' | 'fallback'. With a real Supabase session the source is
+   always 'supabase' and rows is the live table contents — possibly
+   empty, which callers must render as an empty state (never as demo
+   data). 'fallback' means there is no session or the query failed.
 
    Write helpers (insert/update + create*) require an authenticated
    session and resolve to { data, error }.
@@ -74,30 +75,36 @@
 
     // ---- reads ----
     employees: async function (fallback) {
-      var rows = await fetchRows('employees', function (q) { return q.order('id', { ascending: true }); });
-      if (rows && rows.length) return pick(rows, 'supabase');
+      var rows = await fetchRows('employees', function (q) { return q.order('name', { ascending: true }); });
+      if (rows) return pick(rows, 'supabase');
       return pick(fallback || [], 'fallback');
+    },
+    // One employee by id → { row, source }; row is null when it doesn't exist.
+    employee: async function (id) {
+      var rows = await fetchRows('employees', function (q) { return q.eq('id', id).limit(1); });
+      if (rows) return { row: rows[0] || null, source: 'supabase' };
+      return { row: null, source: 'fallback' };
     },
     announcements: async function (fallback) {
       var rows = await fetchRows('announcements', function (q) {
         return q.eq('published', true).order('created_at', { ascending: false });
       });
-      if (rows && rows.length) return pick(rows, 'supabase');
+      if (rows) return pick(rows, 'supabase');
       return pick(fallback || [], 'fallback');
     },
     tasks: async function (fallback) {
       var rows = await fetchRows('tasks', function (q) { return q.order('created_at', { ascending: true }); });
-      if (rows && rows.length) return pick(rows.map(mapTask), 'supabase');
+      if (rows) return pick(rows.map(mapTask), 'supabase');
       return pick(fallback || [], 'fallback');
     },
     requests: async function (fallback) {
       var rows = await fetchRows('requests', function (q) { return q.order('created_at', { ascending: false }); });
-      if (rows && rows.length) return pick(rows.map(mapRequest), 'supabase');
+      if (rows) return pick(rows.map(mapRequest), 'supabase');
       return pick(fallback || [], 'fallback');
     },
     documents: async function (fallback) {
       var rows = await fetchRows('documents', function (q) { return q.order('title', { ascending: true }); });
-      if (rows && rows.length) return pick(rows, 'supabase');
+      if (rows) return pick(rows, 'supabase');
       return pick(fallback || [], 'fallback');
     },
 

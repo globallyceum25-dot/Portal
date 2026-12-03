@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Approve accounts, manage roles and module permissions.">
+  <title>Access Control — Lyceum Connect</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#4F6EF7">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lyceum">
+  <style>
+    .ac-head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+    .ac-head h1 { font-family:var(--font-display); font-size:26px; font-weight:800; color:var(--text-primary); }
+    .ac-head p { color:var(--text-secondary); font-size:14px; margin-top:4px; max-width:720px; }
+    .ac-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+    .ac-stat { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:14px 16px; }
+    .ac-stat b { display:block; font-size:24px; font-weight:800; color:var(--text-primary); }
+    .ac-stat span { font-size:12px; color:var(--text-secondary); }
+    .ac-tabs { display:flex; gap:4px; flex-wrap:wrap; background:var(--bg-tertiary); padding:4px; border-radius:12px; margin-bottom:16px; width:fit-content; max-width:100%; }
+    .ac-tabs button { border:0; background:transparent; padding:8px 14px; border-radius:9px; font-size:13px; font-weight:600; color:var(--text-secondary); cursor:pointer; }
+    .ac-tabs button.active { background:var(--surface); color:var(--primary); box-shadow:var(--shadow-sm); }
+    .ac-tabs .count { display:inline-block; min-width:18px; padding:0 6px; margin-left:6px; border-radius:9px; background:var(--primary); color:#fff; font-size:11px; line-height:18px; }
+    .ac-panel { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:18px; }
+    .ac-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+    .ac-toolbar .form-control { max-width:280px; }
+    .ac-toolbar .spacer { flex:1; }
+    .ac-table-wrap { overflow-x:auto; }
+    .ac-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .ac-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-tertiary); font-weight:700; padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .ac-table td { padding:10px; border-bottom:1px solid var(--border); color:var(--text-primary); vertical-align:top; }
+    .ac-table tr:last-child td { border-bottom:0; }
+    .ac-person b { display:block; font-weight:700; }
+    .ac-person span { color:var(--text-tertiary); font-size:12px; }
+    .ac-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+    .ac-muted { color:var(--text-tertiary); font-size:12px; }
+    .ac-chip { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--bg-tertiary); color:var(--text-secondary); margin:0 4px 4px 0; }
+    .ac-chip.warn { background:var(--warning-light, #FEF3C7); color:var(--warning-dark, #92400E); }
+    .ac-chip.bad { background:var(--error-light); color:var(--error-dark, #991B1B); }
+    .ac-chip.good { background:var(--success-light); color:var(--success-dark); }
+    .ac-chip.info { background:var(--primary-50); color:var(--primary); }
+    .ac-empty { text-align:center; padding:36px 12px; color:var(--text-secondary); font-size:14px; }
+    .ac-empty b { display:block; color:var(--text-primary); font-size:16px; margin-bottom:4px; }
+    .ac-roles { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+    .ac-role { border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px; background:var(--surface); }
+    .ac-role h3 { font-size:15px; font-weight:700; color:var(--text-primary); }
+    .ac-role p { font-size:12.5px; color:var(--text-secondary); line-height:1.45; flex:1; }
+    .ac-role .meta { display:flex; flex-wrap:wrap; }
+    .ac-modal-overlay { position:fixed; inset:0; background:rgba(15,23,42,.45); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:var(--z-modal, 1000); padding:20px; }
+    .ac-modal { background:var(--surface); border:1px solid var(--border); border-radius:20px; box-shadow:var(--shadow-2xl); width:100%; max-width:560px; max-height:92vh; display:flex; flex-direction:column; }
+    .ac-modal.wide { max-width:1040px; }
+    .ac-modal header { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid var(--border); }
+    .ac-modal header h2 { font-size:17px; font-weight:800; color:var(--text-primary); }
+    .ac-modal .body { padding:16px 20px; overflow:auto; }
+    .ac-modal footer { padding:12px 20px 16px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+    .ac-modal .x { border:0; background:transparent; font-size:20px; cursor:pointer; color:var(--text-secondary); }
+    .ac-field { margin-bottom:12px; }
+    .ac-field .hint { font-size:12px; color:var(--text-tertiary); margin-top:4px; }
+    .ac-rolepick { display:flex; flex-direction:column; gap:6px; max-height:240px; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:8px; }
+    .ac-rolepick label { display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--text-primary); cursor:pointer; }
+    .ac-rolepick label.disabled { opacity:.5; cursor:not-allowed; }
+    .ac-rolepick small { display:block; color:var(--text-tertiary); font-size:11.5px; }
+    .ac-matrix { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .ac-matrix th, .ac-matrix td { border-bottom:1px solid var(--border); padding:6px; text-align:center; }
+    .ac-matrix th:first-child, .ac-matrix td:first-child { text-align:left; min-width:190px; }
+    .ac-matrix td:first-child b { display:block; color:var(--text-primary); }
+    .ac-matrix td:first-child span { color:var(--text-tertiary); font-size:11.5px; }
+    .ac-matrix select { font-size:12px; padding:4px 6px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text-primary); min-width:96px; }
+    .ac-matrix select.on { border-color:var(--primary); background:var(--primary-50); color:var(--primary); font-weight:600; }
+    .ac-matrix .na { color:var(--text-tertiary); }
+    .ac-legend { font-size:12px; color:var(--text-secondary); margin:4px 0 10px; line-height:1.5; }
+    .ac-error { color:var(--error); font-size:13px; margin-top:8px; }
+    .ac-audit-meta { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11.5px; color:var(--text-secondary); max-width:420px; word-break:break-word; }
+  </style>
+</head>
+<body>
+
+<div class="app-layout">
+
+  <!-- ========= SIDEBAR ========= -->
+  <aside class="sidebar" id="sidebar">
+    <a href="index.html" class="sidebar-logo">
+      <img src="assets/logo.png" alt="Lyceum" id="sidebarLogo" onerror="this.style.display='none';document.getElementById('sidebarLogoFallback').style.display='flex'">
+      <div id="sidebarLogoFallback" style="width:36px;height:36px;background:linear-gradient(135deg,#0F172A,#0369A1);border-radius:8px;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:18px;display:none;flex-shrink:0">L</div>
+      <div class="sidebar-logo-text"><span class="sidebar-logo-title">Lyceum Connect</span><span class="sidebar-logo-sub">Employee Portal</span></div>
+    </a>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section-label">Main Menu</div>
+      <a href="index.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span class="nav-item-text">Dashboard</span></a>
+      <a href="dashboards.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="nav-item-text">Dashboards &amp; Reports</span></a>
+      <a href="service-catalog.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span class="nav-item-text">Service Catalog</span></a>
+      <a href="request-tracking.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span class="nav-item-text">My Requests</span></a>
+      <div class="sidebar-section-label">Resources</div>
+      <a href="knowledge-center.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span class="nav-item-text">Knowledge Center</span></a>
+      <a href="document-tools.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 15h5"/><path d="m11 13 2 2-2 2"/></svg><span class="nav-item-text">Document Tools</span></a>
+      <a href="announcements.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="nav-item-text">Announcements</span></a>
+      <a href="employee-directory.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="nav-item-text">Employee Directory</span></a>
+      <a href="meeting-transcription.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span class="nav-item-text">Meeting Transcriber</span></a>
+      <a href="tasks.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="nav-item-text">Tasks Manager</span></a>
+      <a href="sectors.html" class="nav-item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="2" width="8" height="5" rx="1"/><rect x="3" y="17" width="8" height="5" rx="1"/><rect x="13" y="17" width="8" height="5" rx="1"/><path d="M8 17V12h8v5M12 7v5"/></svg><span class="nav-item-text">Company Hierarchy</span></a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="profile.html" class="sidebar-user"><div class="sidebar-avatar"></div><div class="sidebar-user-info"><div class="sidebar-user-name"></div><div class="sidebar-user-role"></div></div></a>
+    </div>
+  </aside>
+
+  <!-- ========= MAIN CONTENT ========= -->
+  <div class="main-content">
+    <header class="topbar">
+      <button class="topbar-toggle" id="sidebarToggle" onclick="toggleSidebar()"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+      <div class="topbar-search relative">
+        <div class="search-input-wrap">
+          <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" class="search-input" placeholder="Search services, people, documents..." id="globalSearch" autocomplete="off">
+          <span class="search-shortcut">⌘K</span>
+        </div>
+        <div class="search-results" id="searchResults"></div>
+      </div>
+      <div class="topbar-actions">
+        <button class="topbar-btn" onclick="toggleDarkMode()"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+        <a href="profile.html" class="topbar-user" id="topbarUser"><div class="topbar-avatar"></div><div class="topbar-user-info"><div class="topbar-user-name"></div><div class="topbar-user-dept"></div></div></a>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <nav class="breadcrumb">
+        <a href="index.html">Home</a>
+        <span class="breadcrumb-sep">/</span>
+        <span class="breadcrumb-current">Access Control</span>
+      </nav>
+
+      <div class="ac-head">
+        <div>
+          <h1>Access Control</h1>
+          <p>Approve new accounts, decide which roles people hold, and define what each role may view, add, edit, delete and approve, and over how much data.</p>
+        </div>
+      </div>
+
+      <div id="acRoot">
+        <div class="ac-panel"><div class="ac-empty"><b>Loading…</b>Checking your access.</div></div>
+      </div>
+    </main>
+  </div><!-- /MAIN CONTENT -->
+</div><!-- /APP LAYOUT -->
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="js/main.js"></script>
+<script src="js/sectors-data.js"></script>
+<script src="js/access-admin.js"></script>
+<script src="js/bot.js"></script>
+</body>
+</html>

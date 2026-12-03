@@ -13,14 +13,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Sector-specific styling and metadata configuration
   const SECTOR_METADATA = {
-    corporate: { color: '#3b82f6', emoji: '🏢', theme: 'Holding Company', estYear: 1993, employeesCount: '2,500+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/05/LGH-2-2.png' },
-    education: { color: '#06b6d4', emoji: '🎓', theme: 'Education Services', estYear: 1993, employeesCount: '1,800+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-sc1-3.png' },
-    speed: { color: '#f97316', emoji: '⚡', theme: 'Automotive & Logistics', estYear: 2012, employeesCount: '320+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Pictucsre-1-4.png' },
-    read: { color: '#a855f7', emoji: '📚', theme: 'Publications & Stationery', estYear: 2008, employeesCount: '120+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-4.png' },
-    build: { color: '#10b981', emoji: '🏗️', theme: 'Infrastructure & Facility', estYear: 2015, employeesCount: '450+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Group-100bd0002115.png' },
-    tech: { color: '#6366f1', emoji: '💻', theme: 'Software & Event Media', estYear: 2018, employeesCount: '280+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-3.png' },
-    kit: { color: '#f59e0b', emoji: '👕', theme: 'Uniforms & Merchandising', estYear: 2011, employeesCount: '95+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Group-1000002116bd.png' },
-    heracle: { color: '#ec4899', emoji: '🏋️', theme: 'Sports, Care & Wellness', estYear: 2016, employeesCount: '180+', logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-dd4.png' }
+    corporate: { color: '#3b82f6', emoji: '🏢', theme: 'Holding Company', estYear: 1993, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/05/LGH-2-2.png' },
+    education: { color: '#06b6d4', emoji: '🎓', theme: 'Education Services', estYear: 1993, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-sc1-3.png' },
+    speed: { color: '#f97316', emoji: '⚡', theme: 'Automotive & Logistics', estYear: 2012, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Pictucsre-1-4.png' },
+    read: { color: '#a855f7', emoji: '📚', theme: 'Publications & Stationery', estYear: 2008, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-4.png' },
+    build: { color: '#10b981', emoji: '🏗️', theme: 'Infrastructure & Facility', estYear: 2015, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Group-100bd0002115.png' },
+    tech: { color: '#6366f1', emoji: '💻', theme: 'Software & Event Media', estYear: 2018, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-3.png' },
+    kit: { color: '#f59e0b', emoji: '👕', theme: 'Uniforms & Merchandising', estYear: 2011, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Group-1000002116bd.png' },
+    heracle: { color: '#ec4899', emoji: '🏋️', theme: 'Sports, Care & Wellness', estYear: 2016, logo: 'https://lyceumglobal.co/wp-content/uploads/2024/04/Picture-1-dd4.png' }
   };
 
   // State Management
@@ -87,58 +87,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
-   * Helper: Generate deterministic stats for companies
+   * Company stats / contact details. No real figures are on record, so these
+   * are left blank ("—") rather than generated.
    */
-  function getCompanyStats(company, sectorId) {
-    let hash = 0;
-    for (let i = 0; i < company.name.length; i++) {
-      hash += company.name.charCodeAt(i);
-    }
-    const meta = SECTOR_METADATA[sectorId] || SECTOR_METADATA.corporate;
-    const estYear = meta.estYear + (hash % 12);
-    const employees = Math.floor((hash % 10) * 15 + 10);
-    return {
-      estYear: estYear,
-      employees: employees + '+'
-    };
+  function getCompanyStats() {
+    return { estYear: '—', employees: '—' };
   }
-
-  /**
-   * Helper: Generate deterministic contact details for companies
-   */
-  function getCompanyContact(company, sectorId) {
-    let domain = 'lyceumglobal.co';
-    if (company.website && company.website.trim() !== '') {
-      try {
-        const url = new URL(company.website);
-        domain = url.hostname.replace('www.', '');
-      } catch(e) {
-        domain = company.name.toLowerCase()
-          .replace(/\(private\)\s*limited/gi, '')
-          .replace(/\(pvt\)\s*ltd/gi, '')
-          .replace(/private\s*limited/gi, '')
-          .replace(/[^a-z0-9]/g, '') + '.lk';
-      }
-    } else {
-      domain = company.name.toLowerCase()
-        .replace(/\(private\)\s*limited/gi, '')
-        .replace(/\(pvt\)\s*ltd/gi, '')
-        .replace(/private\s*limited/gi, '')
-        .replace(/[^a-z0-9]/g, '') + '.lk';
-    }
-
-    let hash = 0;
-    for (let i = 0; i < company.name.length; i++) {
-      hash += company.name.charCodeAt(i);
-    }
-    const phoneSuffix = 100 + (hash % 900);
-    const phone = `+94 11 7 555 ${phoneSuffix}`;
-
-    return {
-      email: `info@${domain}`,
-      phone: phone,
-      location: hash % 2 === 0 ? 'Nugegoda, Sri Lanka' : 'Colombo, Sri Lanka'
-    };
+  function getCompanyContact() {
+    return { email: '—', phone: '—', location: '—' };
   }
 
   /**

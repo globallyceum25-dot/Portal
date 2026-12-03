@@ -29,7 +29,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS report_jobcard_daily AS
            count(*)                                               AS volume,
            avg((doc#>>'{csat,rating}')::numeric)                  AS avg_csat
       FROM job_cards
-     GROUP BY tenant_id, day, category, status, queue;
+     GROUP BY 1, 2, 3, 4, 5;  -- by position: job_cards has its own status/queue columns
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS report_task_completion AS
     SELECT tenant_id,

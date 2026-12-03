@@ -21,7 +21,7 @@ type Document struct {
 	Tags       []string     `json:"tags"`
 	Version    string       `json:"version"`
 	URL        string       `json:"url"`               // OneDrive/SharePoint web link
-	Source     string       `json:"source"`            // "onedrive" | "seed"
+	Source     string       `json:"source"`            // "onedrive"
 	ExternalID string       `json:"external_id,omitempty"`
 	ExpiresAt  *time.Time   `json:"expires_at,omitempty"` // drives expiry alerts
 	Versions   []DocVersion `json:"versions,omitempty"`

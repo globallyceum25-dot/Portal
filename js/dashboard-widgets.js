@@ -10,63 +10,93 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
 
-  /* ---------------- Data (deterministic demo data) ---------------- */
+  /* ---------------- Data ----------------
+     Everything below comes from the signed-in account: the Go backend
+     (js/api.js, lc-token session) or Supabase (js/data.js). null = still
+     loading; [] = nothing on record → the widget shows an empty state.
+     There is no sample data. */
   var DATA = {
-    user: { name: 'LGH IT Test', first: 'LGH IT Test', role: 'IT Governance Lead', dept: 'Information Technology', avatar: 'LT', photo: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=640&h=760&q=80&crop=faces', company: 'Lyceum Global Holdings', companyLogo: 'assets/logo.png' },
-    devices: [
-      { name: 'MacBook Pro 16" (M3)', meta: 'Asset LGH-IT-2043 · macOS 15', ico: 'laptop', status: 'Active', c: '#22C55E' },
-      { name: 'iPhone 14 Pro', meta: 'Asset LGH-MB-1187 · iOS 18', ico: 'phone', status: 'Active', c: '#22C55E' },
-      { name: 'Dell UltraSharp 27"', meta: 'Asset LGH-MN-0562', ico: 'monitor', status: 'Active', c: '#22C55E' },
-      { name: 'YubiKey 5C NFC', meta: 'Asset LGH-SK-0091', ico: 'key', status: 'Renew soon', c: '#EAB308' }
-    ],
-    inquiries: [
-      { t: 'VPN access for contractor', m: 'IT Helpdesk · #INQ-4582', st: 'In review', c: 'st-review' },
-      { t: 'Payroll tax certificate', m: 'Finance · #INQ-4573', st: 'Resolved', c: 'st-done' },
-      { t: 'Parking permit renewal', m: 'Facilities · #INQ-4569', st: 'Open', c: 'st-open' },
-      { t: 'Training budget approval', m: 'HR · #INQ-4561', st: 'Resolved', c: 'st-done' },
-      { t: 'Meeting room A/V fault', m: 'Facilities · #INQ-4558', st: 'Closed', c: 'st-closed' }
-    ],
-    inquiryStatus: [ { label: 'Open', value: 3 }, { label: 'In review', value: 2 }, { label: 'Resolved', value: 8 }, { label: 'Closed', value: 4 } ],
-    attendance: { rate: 97, present: 21, wfh: 6, leave: 2, late: 1, monthly: [ { d: 'Apr', h: 96 }, { d: 'May', h: 98 }, { d: 'Jun', h: 95 }, { d: 'Jul', h: 99 }, { d: 'Aug', h: 97 }, { d: 'Sep', h: 97, hi: true } ] },
-    leaveElig: [
-      { label: 'Annual leave', value: 14, max: 21, note: '14 of 21 left', color: '#4F6EF7' },
-      { label: 'Casual leave', value: 4, max: 7, note: '4 of 7 left', color: '#22C55E' },
-      { label: 'Sick leave', value: 12, max: 14, note: '12 of 14 left', color: '#EAB308' },
-      { label: 'No-pay eligible', value: 30, max: 30, note: '30 days', color: '#94A3B8' }
-    ],
-    announcements: [
-      { t: 'New HR Policy on Remote Work', s: 'Effective July 1st', time: '2h ago', c: '#4F6EF7', bg: 'var(--primary-50)', ic: 'mega' },
-      { t: 'Q2 Top Performers announced', s: 'Congratulations to the winners!', time: '5h ago', c: '#EAB308', bg: '#FEF9C3', ic: 'award' },
-      { t: 'Town Hall Meeting — Friday 2PM', s: 'Main auditorium & livestream', time: '1d ago', c: '#22C55E', bg: '#DCFCE7', ic: 'cal' },
-      { t: 'Payroll processed for September', s: 'Slips available in ESS', time: '2d ago', c: '#38BDF8', bg: '#E0F2FE', ic: 'cash' }
-    ],
-    apps: [
-      { n: 'Microsoft 365', k: 'M', c: '#D83B01' }, { n: 'Slack', k: 'S', c: '#611f69' },
-      { n: 'Zoom', k: 'Z', c: '#2D8CFF' }, { n: 'Jira', k: 'J', c: '#0052CC' },
-      { n: 'GitHub', k: 'G', c: '#111827' }, { n: 'Salesforce', k: 'sf', c: '#00A1E0' },
-      { n: 'Workday', k: 'W', c: '#F38B00' }, { n: 'Notion', k: 'N', c: '#111827' }
-    ],
-    rooms: [
-      { name: 'Boardroom A', cap: 12, status: 'Available' },
-      { name: 'Meeting Room 2', cap: 6, status: 'Busy', till: '2:30 PM' },
-      { name: 'Huddle Room 3', cap: 4, status: 'Available' },
-      { name: 'Training Hall', cap: 40, status: 'Busy', till: '4:00 PM' }
-    ],
-    vehicles: [
-      { name: 'Toyota Hiace Van', type: '8-seater van', status: 'Available' },
-      { name: 'Executive — Camry', type: 'Sedan', status: 'Available' },
-      { name: 'Shuttle Bus', type: '28-seater', status: 'Busy', till: '12:00 PM' },
-      { name: 'Sedan — Corolla', type: 'Sedan', status: 'Available' }
-    ],
-    employees: [
-      { i: 'RP', n: 'Raj Patel', r: 'IT Manager', bg: 'linear-gradient(135deg,#059669,#10B981)' },
-      { i: 'FA', n: 'Fatima Al-Hassan', r: 'Finance Director', bg: 'linear-gradient(135deg,#7C3AED,#A855F7)' },
-      { i: 'MC', n: 'Michael Chen', r: 'Principal', bg: 'linear-gradient(135deg,#D97706,#F59E0B)' },
-      { i: 'PS', n: 'Priya Sharma', r: 'Marketing Manager', bg: 'linear-gradient(135deg,#0D9488,#14B8A6)' },
-      { i: 'AA', n: 'Ahmed Al-Rashid', r: 'Operations Director', bg: 'linear-gradient(135deg,#E11D48,#F43F5E)' },
-      { i: 'LT', n: 'Lisa Thompson', r: 'HR Officer', bg: 'linear-gradient(135deg,#4F6EF7,#6D86FF)' }
-    ]
+    user: { name: '', first: '', role: '', dept: '', avatar: '', photo: '', company: 'Lyceum Global Holdings', companyLogo: 'assets/logo.png' },
+    requests: null,       // [{ ref, title, cat, status, created }]
+    tasks: null,          // [{ title, due: 'YYYY-MM-DD' | '', done }]
+    announcements: null   // [{ title, body, cat, at }]
   };
+
+  function backendOn() { return !!(window.LC && LC.token && LC.token()); }
+  function isoDay(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dayOf(v) { if (!v) return ''; var d = new Date(v); return isNaN(d) ? String(v).slice(0, 10) : isoDay(d); }
+  function prettyStatus(s) { return String(s || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  // Request status → one of four buckets used by the donut + badges.
+  function reqBucket(s) {
+    s = String(s || '').toLowerCase();
+    if (/complet|resolv/.test(s)) return 'Resolved';
+    if (/reject|closed|cancel/.test(s)) return 'Closed';
+    if (/progress|acknowledg/.test(s)) return 'In progress';
+    return 'Open';
+  }
+  function localTasks() {
+    try { var l = JSON.parse(localStorage.getItem('lc-tasks') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+
+  async function loadRequests() {
+    if (backendOn()) {
+      try {
+        var d = await LC.get('/api/requests');
+        return (d.requests || []).map(function (r) {
+          return { ref: r.ref, title: r.service_name || 'Request', cat: r.category || '', status: r.status, created: r.created_at };
+        });
+      } catch (e) { /* fall through */ }
+    }
+    if (window.LCData) {
+      try {
+        var s = await LCData.requests();
+        if (s.source === 'supabase') return s.rows.map(function (r) { return { ref: r.id, title: r.service, cat: r.cat, status: r.status, created: r.created }; });
+      } catch (e) { /* fall through */ }
+    }
+    return [];
+  }
+  async function loadTasks() {
+    if (backendOn()) {
+      try {
+        var d = await LC.get('/api/tasks');
+        return (d.tasks || []).map(function (t) { return { title: t.title, due: dayOf(t.due_date), done: t.status === 'done' }; });
+      } catch (e) { /* fall through */ }
+    }
+    if (window.LCData) {
+      try {
+        var s = await LCData.tasks();
+        if (s.source === 'supabase') return s.rows.map(function (t) { return { title: t.title, due: dayOf(t.dueDate), done: !!t.completed }; });
+      } catch (e) { /* fall through */ }
+    }
+    return localTasks().map(function (t) { return { title: t.title, due: dayOf(t.dueDate), done: !!t.completed }; });
+  }
+  async function loadAnnouncements() {
+    if (backendOn()) {
+      try {
+        var d = await LC.get('/api/announcements');
+        return (d.announcements || []).map(function (a) { return { title: a.title, body: a.body, cat: a.category, at: a.created_at }; });
+      } catch (e) { /* fall through */ }
+    }
+    if (window.LCData) {
+      try {
+        var s = await LCData.announcements();
+        if (s.source === 'supabase') return s.rows.map(function (a) { return { title: a.title, body: a.body || a.summary || '', cat: a.category || '', at: a.created_at }; });
+      } catch (e) { /* fall through */ }
+    }
+    return [];
+  }
+  function timeAgo(v) {
+    var t = new Date(v).getTime(); if (isNaN(t)) return '';
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
+    var h = Math.round(m / 60); if (h < 24) return h + 'h ago';
+    var d = Math.round(h / 24); return d < 30 ? d + 'd ago' : new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  function emptyTile(msg, link) {
+    return '<div class="lc-chart-empty" style="padding:26px 14px">' + esc(msg) + '</div>' +
+      (link ? '<div class="tile-foot"><a class="tile-link-all" href="' + link[0] + '">' + esc(link[1]) + '</a></div>' : '');
+  }
+  function loadingTile() { return '<div class="lc-chart-empty" style="padding:26px 14px">Loading…</div>'; }
 
   /* ---------------- small icon set ---------------- */
   function ic(name) {
@@ -106,8 +136,37 @@
   /* ---------------- Widget renderers ---------------- */
   function num(v, o) { o = o || {}; return '<span class="num" data-to="' + v + '" data-dec="' + (o.dec || 0) + '" data-suf="' + (o.suf || '') + '" data-pre="' + (o.pre || '') + '">' + (o.pre || '') + '0' + (o.suf || '') + '</span>'; }
 
+  // Greet the signed-in account, not the demo user. The backend session is
+  // known synchronously; a Supabase identity arrives later via 'lc-identity'.
+  function useIdentity(id) {
+    if (!id) return false;
+    DATA.user.name = id.name; DATA.user.first = id.first; DATA.user.avatar = id.initials;
+    if (id.role) DATA.user.role = id.role;
+    if (id.dept) DATA.user.dept = id.dept;
+    DATA.user.photo = '';   // the stock demo portrait isn't this person — fall back to initials
+    return true;
+  }
+  useIdentity(window.LCIdentity || (window.lcSessionIdentity && window.lcSessionIdentity()));
+
+  function heroStats() {
+    var today = isoDay(new Date());
+    var tasks = DATA.tasks || [], reqs = DATA.requests || [];
+    return {
+      loaded: DATA.tasks !== null && DATA.requests !== null,
+      due: tasks.filter(function (t) { return !t.done && t.due === today; }).length,
+      open: reqs.filter(function (r) { var b = reqBucket(r.status); return b === 'Open' || b === 'In progress'; }).length,
+      resolved: reqs.filter(function (r) { return reqBucket(r.status) === 'Resolved'; }).length
+    };
+  }
+  function heroLine(st) {
+    if (!st.loaded) return 'Loading your day…';
+    var t = st.due ? st.due + ' task' + (st.due === 1 ? '' : 's') : 'no tasks';
+    var r = st.open ? st.open + ' open request' + (st.open === 1 ? '' : 's') : 'no open requests';
+    return 'You have <b style="color:#fff">' + t + ' due</b> today and <b style="color:#fff">' + r + '</b>.';
+  }
+
   function rWelcome() {
-    var u = DATA.user, d = new Date();
+    var u = DATA.user, d = new Date(), st = heroStats();
     var day = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     return '<div class="hero-inner">' +
       '<div class="hero-orb a"></div><div class="hero-orb b"></div>' +
@@ -117,18 +176,18 @@
           '<span><span class="hc-name">' + esc(u.company) + '</span><span class="hc-sub">' + esc(u.dept) + '</span></span>' +
         '</div>' : '') +
         '<div class="hero-hi">' + esc(day) + '</div>' +
-        '<div class="hero-name">Welcome back, ' + esc(u.first) + '</div>' +
-        '<div class="hero-sub">You have <b style="color:#fff">3 tasks due</b> today and <b style="color:#fff">2 inquiries</b> awaiting response. Your SLA health is excellent this month.</div>' +
+        '<div class="hero-name">Welcome back' + (u.first ? ', ' + esc(u.first) : '') + '</div>' +
+        '<div class="hero-sub">' + heroLine(st) + '</div>' +
         '<div class="hero-pills">' +
-          '<div class="hero-pill"><span class="dot" style="background:#4F6EF7"></span><div><b>' + num(3) + '</b><small>Due today</small></div></div>' +
-          '<div class="hero-pill"><span class="dot" style="background:#22C55E"></span><div><b>' + num(97, { suf: '%' }) + '</b><small>Attendance</small></div></div>' +
-          '<div class="hero-pill"><span class="dot" style="background:#EAB308"></span><div><b>' + num(4.6, { dec: 1 }) + '</b><small>Appraisal</small></div></div>' +
+          '<div class="hero-pill"><span class="dot" style="background:#4F6EF7"></span><div><b>' + num(st.due) + '</b><small>Tasks due today</small></div></div>' +
+          '<div class="hero-pill"><span class="dot" style="background:#EAB308"></span><div><b>' + num(st.open) + '</b><small>Open requests</small></div></div>' +
+          '<div class="hero-pill"><span class="dot" style="background:#22C55E"></span><div><b>' + num(st.resolved) + '</b><small>Resolved</small></div></div>' +
         '</div>' +
       '</div>' +
       '<div class="hero-photo">' +
         '<span class="hero-photo-fallback">' + esc(u.avatar) + '</span>' +
         (u.photo ? '<img class="hero-photo-img" src="' + u.photo + '" alt="' + esc(u.first) + '" onerror="this.remove()">' : '') +
-        '<span class="hero-photo-badge"><span class="hp-dot"></span> Online</span>' +
+        '' +
         '<div class="hero-photo-cap"><div class="hp-name">' + esc(u.first) + '</div><div class="hp-role">' + esc(u.role) + '</div></div>' +
       '</div>' +
     '</div>';
@@ -136,48 +195,34 @@
 
 
   function rDevices() {
-    return DATA.devices.map(function (d) {
-      var badgeBg = d.c === '#22C55E' ? '#DCFCE7' : '#FEF3C7', badgeFg = d.c === '#22C55E' ? '#15803D' : '#B45309';
-      return '<div class="dev"><div class="dev-ico">' + ic(d.ico) + '</div>' +
-        '<div class="dev-mid"><div class="dev-name">' + esc(d.name) + '</div><div class="dev-meta">' + esc(d.meta) + '</div></div>' +
-        '<span class="dev-badge" style="background:' + badgeBg + ';color:' + badgeFg + '">' + esc(d.status) + '</span></div>';
-    }).join('') + '<div class="tile-foot"><a class="tile-link-all" href="profile.html">Manage assets →</a></div>';
+    return emptyTile('No devices or assets are assigned to you yet.');
   }
 
   function rInquiries() {
-    var stColor = { 'st-open': ['#E0E7FF', '#4338CA'], 'st-review': ['#E0F2FE', '#0369A1'], 'st-done': ['#DCFCE7', '#15803D'], 'st-closed': ['#E2E8F0', '#475569'] };
-    var list = DATA.inquiries.map(function (q) {
-      var c = stColor[q.c];
-      return '<div class="inq"><div class="inq-mid"><div class="inq-t">' + esc(q.t) + '</div><div class="inq-m">' + esc(q.m) + '</div></div>' +
-        '<span class="st" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(q.st) + '</span></div>';
+    if (DATA.requests === null) return loadingTile();
+    var reqs = DATA.requests;
+    if (!reqs.length) return emptyTile('You haven’t raised any requests yet.', ['service-catalog.html', 'Raise a request →']);
+    var BC = { 'Open': ['#E0E7FF', '#4338CA', '#4F6EF7'], 'In progress': ['#E0F2FE', '#0369A1', '#38BDF8'], 'Resolved': ['#DCFCE7', '#15803D', '#22C55E'], 'Closed': ['#E2E8F0', '#475569', '#94A3B8'] };
+    var counts = {};
+    reqs.forEach(function (r) { var b = reqBucket(r.status); counts[b] = (counts[b] || 0) + 1; });
+    var donutData = ['Open', 'In progress', 'Resolved', 'Closed'].filter(function (k) { return counts[k]; }).map(function (k) { return { label: k, value: counts[k] }; });
+    var list = reqs.slice(0, 5).map(function (q) {
+      var c = BC[reqBucket(q.status)];
+      return '<div class="inq"><div class="inq-mid"><div class="inq-t">' + esc(q.title) + '</div><div class="inq-m">' + esc([q.cat, q.ref].filter(Boolean).join(' · ')) + '</div></div>' +
+        '<span class="st" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(prettyStatus(q.status)) + '</span></div>';
     }).join('');
-    var donut = C.donut(DATA.inquiryStatus, {
-      centerLabel: 'inquiries',
-      colorFn: function (l) { return ({ 'Open': '#4F6EF7', 'In review': '#38BDF8', 'Resolved': '#22C55E', 'Closed': '#94A3B8' })[l] || '#4F6EF7'; }
-    });
+    var donut = C.donut(donutData, { centerLabel: 'requests', colorFn: function (l) { return (BC[l] || BC.Open)[2]; } });
     return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;align-items:center">' +
       '<div>' + donut + '</div><div>' + list + '</div></div>' +
-      '<div class="tile-foot"><a class="tile-link-all" href="request-tracking.html">View all inquiries →</a></div>';
+      '<div class="tile-foot"><a class="tile-link-all" href="request-tracking.html">View all requests →</a></div>';
   }
 
   function rLeaveAtt() {
-    var a = DATA.attendance;
-    var data = a.monthly.map(function (m) { return { label: m.d, value: m.h, highlight: m.hi }; });
-    return '<div class="gauge-row" style="margin-bottom:12px">' +
-      C.gauge(a.rate, { size: 100, color: '#22C55E', sub: 'attendance' }) +
-      '<div class="mini-stats">' +
-        '<div class="mini-stat"><span class="lbl"><i style="background:#22C55E"></i>Present</span><b>' + a.present + ' d</b></div>' +
-        '<div class="mini-stat"><span class="lbl"><i style="background:#4F6EF7"></i>WFH</span><b>' + a.wfh + ' d</b></div>' +
-        '<div class="mini-stat"><span class="lbl"><i style="background:#EAB308"></i>On leave</span><b>' + a.leave + ' d</b></div>' +
-        '<div class="mini-stat"><span class="lbl"><i style="background:#EF4444"></i>Late</span><b>' + a.late + '</b></div>' +
-      '</div></div>' +
-      '<div style="font-size:12px;color:var(--text-tertiary);margin-bottom:6px">Attendance % — last 6 months</div>' +
-      '<div class="chart-slot" data-chart="leaveatt"></div>';
+    return emptyTile('Attendance records aren’t connected to the portal yet.');
   }
 
   function rLeaveElig() {
-    return C.progressRows(DATA.leaveElig) +
-      '<div class="tile-foot"><a class="tile-link-all" href="request-form.html?service=leave">Apply for leave →</a></div>';
+    return emptyTile('Leave balances aren’t connected to the portal yet.', ['request-form.html?service=hr', 'Apply for leave →']);
   }
 
   /* ---- Section 2 ---- */
@@ -196,9 +241,13 @@
   }
 
   function rAnnounce() {
-    return DATA.announcements.map(function (a) {
-      return '<a class="an" href="announcements.html"><span class="an-ic" style="background:' + a.bg + ';color:' + a.c + '">' + ic(a.ic) + '</span>' +
-        '<span style="flex:1"><span class="an-tx"><b>' + esc(a.t) + '</b> — ' + esc(a.s) + '</span><div class="an-time">' + esc(a.time) + '</div></span></a>';
+    if (DATA.announcements === null) return loadingTile();
+    if (!DATA.announcements.length) return emptyTile('No announcements have been published yet.', ['announcements.html', 'Go to announcements →']);
+    return DATA.announcements.slice(0, 4).map(function (a) {
+      var sub = String(a.body || '').replace(/\s+/g, ' ').trim();
+      if (sub.length > 70) sub = sub.slice(0, 67) + '…';
+      return '<a class="an" href="announcements.html"><span class="an-ic" style="background:var(--primary-50);color:#4F6EF7">' + ic('mega') + '</span>' +
+        '<span style="flex:1"><span class="an-tx"><b>' + esc(a.title) + '</b>' + (sub ? ' — ' + esc(sub) : '') + '</span><div class="an-time">' + esc(timeAgo(a.at)) + '</div></span></a>';
     }).join('') + '<div class="tile-foot"><a class="tile-link-all" href="announcements.html">All announcements →</a></div>';
   }
 
@@ -210,24 +259,18 @@
   }
 
   function rApps() {
-    return '<div class="apps">' + DATA.apps.map(function (a) {
-      return '<div class="app" data-app="' + esc(a.n) + '"><div class="app-ic" style="background:' + a.c + '">' + esc(a.k) + '</div><div class="app-nm">' + esc(a.n) + '</div></div>';
-    }).join('') + '</div><div class="tile-foot" style="font-size:11.5px;color:var(--text-tertiary);display:flex;align-items:center;gap:6px">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> One-click sign-in via SSO</div>';
+    return emptyTile('No applications have been assigned to you yet.');
   }
 
   /* extra / optional widgets */
   function rGoals() {
-    var g = [ { label: 'Certification — CISSP', value: 65, max: 100, note: '65%', color: '#4F6EF7' }, { label: 'Mentoring hours', value: 8, max: 12, note: '8/12', color: '#22C55E' }, { label: 'Innovation ideas', value: 3, max: 5, note: '3/5', color: '#EAB308' } ];
-    return C.progressRows(g);
+    return emptyTile('No development goals have been set for you yet.');
   }
   function rBirthdays() {
-    var b = [ { i: 'MC', n: 'Michael Chen', d: 'Today 🎂', bg: 'linear-gradient(135deg,#D97706,#F59E0B)' }, { i: 'PS', n: 'Priya Sharma', d: 'Sep 21', bg: 'linear-gradient(135deg,#0D9488,#14B8A6)' }, { i: 'AA', n: 'Ahmed Al-Rashid', d: 'Sep 24', bg: 'linear-gradient(135deg,#E11D48,#F43F5E)' } ];
-    return b.map(function (p) { return '<div class="es-r"><div class="es-av" style="background:' + p.bg + '">' + p.i + '</div><div style="flex:1"><div class="es-n">' + p.n + '</div><div class="es-role">' + p.d + '</div></div></div>'; }).join('');
+    return emptyTile('No birthdays on record.');
   }
   function rHolidays() {
-    var h = [ { n: 'Milad un-Nabi', d: 'Sep 16' }, { n: 'Deepavali', d: 'Oct 20' }, { n: 'Christmas Day', d: 'Dec 25' } ];
-    return h.map(function (x) { return '<div class="mini-stat" style="padding:9px 0;border-bottom:1px solid var(--border-light)"><span class="lbl">' + x.n + '</span><b>' + x.d + '</b></div>'; }).join('');
+    return emptyTile('No company holiday calendar has been published yet.');
   }
   function rNotes() {
     return '<textarea id="dashNotes" placeholder="Jot a quick note…" style="width:100%;min-height:120px;resize:vertical;border:1px solid var(--border);border-radius:12px;padding:12px;font-size:13px;font-family:inherit;background:var(--bg-tertiary);color:var(--text-primary);outline:none"></textarea>';
@@ -236,11 +279,11 @@
   /* ---- Workplace services (book / apply) ---- */
   var SERVICES = [
     { id: 'room', short: 'Meeting Room', title: 'Book a Meeting Room', ic: 'cal', color: '#4F6EF7', prefix: 'MRB',
-      fields: [ { k: 'room', label: 'Room', type: 'select', options: ['Boardroom A (12)', 'Meeting Room 2 (6)', 'Huddle Room 3 (4)', 'Training Hall (40)'] }, { k: 'date', label: 'Date', type: 'date' }, { k: 'time', label: 'Start time', type: 'time' }, { k: 'att', label: 'Attendees', type: 'number', placeholder: 'e.g. 6' } ] },
+      fields: [ { k: 'room', label: 'Room', type: 'text', placeholder: 'Room name / location' }, { k: 'date', label: 'Date', type: 'date' }, { k: 'time', label: 'Start time', type: 'time' }, { k: 'att', label: 'Attendees', type: 'number', placeholder: 'e.g. 6' } ] },
     { id: 'entry', short: 'Entry Pass', title: 'Apply for an Entry Pass', ic: 'id', color: '#22C55E', prefix: 'ENP',
       fields: [ { k: 'visitor', label: 'Visitor name', type: 'text', placeholder: 'Full name' }, { k: 'company', label: 'Company', type: 'text', placeholder: 'Organisation' }, { k: 'date', label: 'Visit date', type: 'date' }, { k: 'host', label: 'Host / department', type: 'text', placeholder: 'Who they are visiting' } ] },
     { id: 'vehicle', short: 'Vehicle', title: 'Book a Vehicle', ic: 'car', color: '#EAB308', prefix: 'VHB',
-      fields: [ { k: 'vehicle', label: 'Vehicle', type: 'select', options: ['Toyota Hiace Van', 'Executive — Camry', 'Sedan — Corolla', 'Shuttle Bus (28)'] }, { k: 'date', label: 'Date', type: 'date' }, { k: 'time', label: 'Pickup time', type: 'time' }, { k: 'dest', label: 'Destination', type: 'text', placeholder: 'Where to?' } ] },
+      fields: [ { k: 'vehicle', label: 'Vehicle type', type: 'select', options: ['Van', 'Sedan', 'Bus / shuttle', 'Any available'] }, { k: 'date', label: 'Date', type: 'date' }, { k: 'time', label: 'Pickup time', type: 'time' }, { k: 'dest', label: 'Destination', type: 'text', placeholder: 'Where to?' } ] },
     { id: 'gate', short: 'Gate Pass', title: 'Apply for a Gate Pass', ic: 'gate', color: '#EF4444', prefix: 'GPS',
       fields: [ { k: 'item', label: 'Item(s)', type: 'text', placeholder: 'What is leaving the premises' }, { k: 'reason', label: 'Reason', type: 'text', placeholder: 'Purpose' }, { k: 'date', label: 'Date', type: 'date' }, { k: 'ret', label: 'Returnable?', type: 'select', options: ['Non-returnable', 'Returnable'] } ] },
     { id: 'parking', short: 'Parking', title: 'Reserve a Parking Slot', ic: 'park', color: '#38BDF8', prefix: 'PKS',
@@ -256,23 +299,14 @@
 
   function rServices() {
     return '<div class="svc-grid">' + SERVICES.map(function (s) {
-      return '<button class="svc" data-svc="' + s.id + '" type="button"><span class="svc-ic" style="background:' + s.color + '22;color:' + s.color + '">' + ic(s.ic) + '</span><span class="svc-l">' + esc(s.short) + '</span></button>';
+      return '<button class="svc" data-requires="requests.create" data-svc="' + s.id + '" type="button"><span class="svc-ic" style="background:' + s.color + '22;color:' + s.color + '">' + ic(s.ic) + '</span><span class="svc-l">' + esc(s.short) + '</span></button>';
     }).join('') + '</div>';
   }
-  function roomRows(items, kind) {
-    return items.map(function (r) {
-      var avail = r.status === 'Available';
-      return '<div class="mr"><div class="mr-mid"><div class="mr-n">' + esc(r.name) + '</div><div class="mr-m">' +
-        (kind === 'room' ? ('Seats ' + r.cap) : esc(r.type)) + ' · ' + (avail ? 'Free now' : 'Busy till ' + esc(r.till)) + '</div></div>' +
-        '<span class="mr-dot ' + (avail ? 'ok' : 'busy') + '"></span>' +
-        '<button class="mr-book" type="button" data-svc="' + (kind === 'room' ? 'room' : 'vehicle') + '" data-pick="' + esc(r.name) + '" ' + (avail ? '' : 'disabled') + '>Book</button></div>';
-    }).join('');
-  }
   function rMeetingRooms() {
-    return roomRows(DATA.rooms, 'room') + '<div class="tile-foot"><a class="tile-link-all" href="#" data-svc="room">Open room booking →</a></div>';
+    return emptyTile('Live room availability isn’t connected yet.') .replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-requires="requests.create" data-svc="room">Request a room booking →</a></div>');
   }
   function rVehicles() {
-    return roomRows(DATA.vehicles, 'vehicle') + '<div class="tile-foot"><a class="tile-link-all" href="#" data-svc="vehicle">Open vehicle booking →</a></div>';
+    return emptyTile('Live fleet availability isn’t connected yet.').replace('</div>', '</div><div class="tile-foot"><a class="tile-link-all" href="#" data-requires="requests.create" data-svc="vehicle">Request a vehicle →</a></div>');
   }
 
   /* booking modal */
@@ -285,7 +319,7 @@
     $('bkDesc').textContent = 'Complete the form — you’ll get a confirmation reference.';
     $('bkBody').innerHTML = s.fields.map(function (f) {
       var v = '';
-      if (pick && (f.k === 'room' || f.k === 'vehicle')) v = matchOption(f.options, pick);
+      if (pick && f.options && (f.k === 'room' || f.k === 'vehicle')) v = matchOption(f.options, pick);
       if (f.type === 'date') v = todayStr();
       if (f.type === 'time') v = nextHour();
       var half = (f.type === 'date' || f.type === 'time' || f.type === 'number') ? ' half' : '';
@@ -294,33 +328,61 @@
       else input = '<input class="bk-in" data-k="' + f.k + '" type="' + (f.type || 'text') + '"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + (v ? ' value="' + esc(v) + '"' : '') + '>';
       return '<div class="bk-field' + half + '"><label>' + esc(f.label) + '</label>' + input + '</div>';
     }).join('');
-    $('bkForm').dataset.prefix = s.prefix; $('bkForm').dataset.title = s.short;
+    $('bkForm').dataset.svc = s.id; $('bkForm').dataset.title = s.short;
     $('bkOverlay').classList.add('show');
     var first = $('bkBody').querySelector('.bk-in'); if (first) setTimeout(function () { try { first.focus(); } catch (e) {} }, 60);
   }
   function matchOption(options, pick) { for (var i = 0; i < options.length; i++) { if (options[i].indexOf(pick) === 0 || pick.indexOf(options[i].split(' (')[0]) === 0) return options[i]; } return options[0]; }
   function closeBooking() { $('bkOverlay').classList.remove('show'); }
-  function submitBooking(e) {
+  // Bookings are filed as real service requests (backend job card, or a row in
+  // the Supabase `requests` table). With neither session nothing is saved.
+  var BOOKING_SERVICE = { letter: 'leave-request' };   // everything else → Facility queue
+  async function submitBooking(e) {
     e.preventDefault();
-    var ref = ($('bkForm').dataset.prefix || 'REQ') + '-' + (1000 + Math.floor(Math.random() * 9000));
-    var title = $('bkForm').dataset.title || 'Request';
-    closeBooking();
-    if (window.showToast) showToast(title + ' confirmed', 'Reference ' + ref + ' — a confirmation has been sent to your inbox.', 'success');
+    var form = $('bkForm'), title = form.dataset.title || 'Request', svc = form.dataset.svc || '';
+    var fields = { booking: title };
+    Array.prototype.forEach.call($('bkBody').querySelectorAll('.bk-in'), function (el) { if (el.value) fields[el.dataset.k] = el.value; });
+    var btn = form.querySelector('[type="submit"]'); if (btn) btn.disabled = true;
+    try {
+      var ref = null;
+      if (backendOn() && await LC.health()) {
+        var jc = await LC.post('/api/requests', { service_id: BOOKING_SERVICE[svc] || 'vehicle-booking', priority: 'Medium', fields: fields });
+        ref = jc.ref;
+      } else if (window.LCData && await LCData.live()) {
+        var now = new Date(), who = window.LCIdentity || {};
+        var row = {
+          id: 'REQ-' + now.getFullYear() + '-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase(),
+          service: title, cat: svc === 'letter' ? 'HR' : 'FM', priority: 'medium', status: 'open',
+          created: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), sla: fields.date || 'Flexible',
+          sla_overdue: false, assigned_to: 'Unassigned', requestor: who.name || null, requestor_dept: who.dept || null, sla_pct: 0, comments: [],
+          timeline: [{ label: 'Submitted', time: now.toLocaleString('en-GB'), desc: Object.keys(fields).map(function (k) { return k + ': ' + fields[k]; }).join(' · '), state: 'done' }]
+        };
+        var res = await LCData.insert('requests', row);
+        if (res.error) throw new Error(res.error.message);
+        ref = (res.data && res.data.id) || row.id;
+      }
+      if (!ref) { if (window.showToast) showToast('Not submitted', 'Sign in (with the portal backend running) to make a booking.', 'error'); return; }
+      closeBooking();
+      if (window.showToast) showToast(title + ' requested', 'Reference ' + ref + ' — track it under My Requests.', 'success');
+      DATA.requests = await loadRequests(); render();
+    } catch (err) {
+      if (window.showToast) showToast('Not submitted', (err && err.message) || 'Could not file the booking.', 'error');
+    } finally { if (btn) btn.disabled = false; }
   }
 
   /* ---------------- Registry ---------------- */
   var W = {
     welcome:   { title: 'Welcome', section: 1, span: 12, ico: 'star',    color: '#EAB308', render: rWelcome, klass: 'hero', desc: 'Personalised greeting & headline stats.' },
-    inquiries: { title: 'My Inquiries', section: 1, span: 6, ico: 'help', color: '#38BDF8', render: rInquiries, desc: 'Inquiries made and their status.' },
-    devices:   { title: 'Assigned Devices', section: 1, span: 6, ico: 'laptop', color: '#4F6EF7', render: rDevices, desc: 'Company assets allocated to you.' },
-    leaveatt:  { title: 'Leave & Attendance', section: 1, span: 6, ico: 'cal', color: '#22C55E', render: rLeaveAtt, desc: 'Attendance summary & trend.' },
-    leaveelig: { title: 'Leave Eligibility', section: 1, span: 6, ico: 'leaf', color: '#22C55E', render: rLeaveElig, desc: 'Remaining leave balances.' },
+    inquiries: { title: 'My Requests', section: 1, span: 6, ico: 'help', color: '#38BDF8', render: rInquiries, desc: 'Requests you raised and their status.' },
+    devices:   { title: 'Assigned Devices', section: 1, span: 6, ico: 'laptop', color: '#4F6EF7', render: rDevices, optional: true, desc: 'Company assets allocated to you.' },
+    leaveatt:  { title: 'Leave & Attendance', section: 1, span: 6, ico: 'cal', color: '#22C55E', render: rLeaveAtt, optional: true, desc: 'Attendance summary & trend.' },
+    leaveelig: { title: 'Leave Eligibility', section: 1, span: 6, ico: 'leaf', color: '#22C55E', render: rLeaveElig, optional: true, desc: 'Remaining leave balances.' },
 
     quick:     { title: 'Quick Actions', section: 2, span: 4, ico: 'bolt', color: '#4F46E5', render: rQuick, desc: 'Shortcuts to common actions.' },
     services:  { title: 'Book & Request', section: 2, span: 6, ico: 'grid', color: '#4F6EF7', render: rServices, desc: 'Book rooms, vehicles, passes & more.' },
     meetingrooms: { title: 'Meeting Rooms', section: 2, span: 4, ico: 'cal', color: '#4F6EF7', render: rMeetingRooms, optional: true, desc: 'Live room availability & booking.' },
     vehicles:  { title: 'Fleet & Vehicles', section: 2, span: 4, ico: 'car', color: '#EAB308', render: rVehicles, optional: true, desc: 'Book pool vehicles & shuttles.' },
-    apps:      { title: 'My Applications (SSO)', section: 2, span: 4, ico: 'grid', color: '#0369A1', render: rApps, desc: 'Launch allocated apps via SSO.' },
+    apps:      { title: 'My Applications (SSO)', section: 2, span: 4, ico: 'grid', color: '#0369A1', render: rApps, optional: true, desc: 'Launch allocated apps via SSO.' },
     empsearch: { title: 'Find an Employee', section: 2, span: 4, ico: 'search', color: '#E11D48', render: rSearch, desc: 'Quick employee directory search.' },
     announce:  { title: 'Announcements', section: 2, span: 6, ico: 'mega', color: '#4F6EF7', render: rAnnounce, desc: 'Latest company announcements.' },
 
@@ -333,8 +395,7 @@
 
   var DEFAULT = {
     // Single unified grid (no sections) — order kept from the old s1 then s2.
-    s1: ['welcome', 'inquiries', 'devices', 'leaveatt', 'leaveelig',
-         'quick', 'services', 'apps', 'empsearch', 'announce'],
+    s1: ['welcome', 'inquiries', 'announce', 'quick', 'services', 'empsearch'],
     s2: []
   };
   var KEY = 'lc-dash-v2';
@@ -366,9 +427,16 @@
   // Widgets introduced after v2 — auto-add to existing saved layouts exactly once
   // (so returning users get them without losing their customisation).
   var SEEDED = ['services'];
+  // Widgets that have no live data source yet — taken off saved layouts once
+  // (they can be re-added from "Add widget" and show an empty state).
+  var NO_SOURCE = ['devices', 'leaveatt', 'leaveelig', 'apps', 'goals', 'birthdays', 'holidays', 'meetingrooms', 'vehicles'];
   function ensureNew() {
     layout._seen = layout._seen || [];
     var changed = false;
+    if (!layout._noSample) {
+      layout._noSample = true; changed = true;
+      layout.s1 = layout.s1.filter(function (id) { return NO_SOURCE.indexOf(id) === -1; });
+    }
     SEEDED.forEach(function (id) {
       if (layout._seen.indexOf(id) > -1) return;
       layout._seen.push(id); changed = true;
@@ -442,10 +510,7 @@
      (re)generated at the slot's actual pixel size, so they scale with the
      widget instead of ballooning. */
   var CHART = {
-    leaveatt: function (w, h) {
-      var d = DATA.attendance.monthly.map(function (m) { return { label: m.d, value: m.h, highlight: m.hi }; });
-      return C.vbars(d, { w: w, h: h, max: 100, color: '#22C55E', accent: '#16A34A' });
-    }
+
   };
   function sizeCharts() {
     Array.prototype.forEach.call(document.querySelectorAll('.chart-slot'), function (slot) {
@@ -639,21 +704,45 @@
   }
   function closeModal() { $('wmOverlay').classList.remove('show'); }
 
-  /* employee search */
+  /* employee search — live directory (backend, else Supabase employees) */
+  var empSeq = 0;
+  async function searchEmployees(q) {
+    if (backendOn()) {
+      try {
+        var d = await LC.get('/api/directory?q=' + encodeURIComponent(q) + '&page=1&page_size=5');
+        return (d.employees || []).map(function (e) { return { id: e.id, n: e.name, r: e.designation || e.department || '' }; });
+      } catch (e) { /* fall through */ }
+    }
+    if (window.LCData) {
+      try {
+        var s = await LCData.employees();
+        if (s.source === 'supabase') {
+          var l = q.toLowerCase();
+          return s.rows.filter(function (e) { return !l || ((e.name || '') + ' ' + (e.designation || e.role || '')).toLowerCase().indexOf(l) > -1; })
+            .slice(0, 5).map(function (e) { return { id: e.id, n: e.name, r: e.designation || e.role || e.department || '' }; });
+        }
+      } catch (e) { /* fall through */ }
+    }
+    return [];
+  }
   function wireEmpSearch() {
     var input = $('empSearch'), out = $('empResults'); if (!input || !out) return;
-    function draw(q) {
-      var list = q ? DATA.employees.filter(function (e) { return (e.n + ' ' + e.r).toLowerCase().indexOf(q.toLowerCase()) > -1; }) : DATA.employees.slice(0, 4);
-      out.innerHTML = list.length ? list.slice(0, 5).map(function (e) {
-        return '<a class="es-r" href="employee-directory.html"><div class="es-av" style="background:' + e.bg + '">' + e.i + '</div><div style="flex:1"><div class="es-n">' + esc(e.n) + '</div><div class="es-role">' + esc(e.r) + '</div></div></a>';
-      }).join('') : '<div style="padding:14px;text-align:center;color:var(--text-tertiary);font-size:12.5px">No matches</div>';
+    async function draw(q) {
+      var seq = ++empSeq;
+      var list = await searchEmployees(q);
+      if (seq !== empSeq) return;
+      out.innerHTML = list.length ? list.map(function (e) {
+        var ini = String(e.n || '?').split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+        return '<a class="es-r" href="employee.html?id=' + encodeURIComponent(e.id) + '"><div class="es-av" style="background:linear-gradient(135deg,#4F6EF7,#6D86FF)">' + esc(ini) + '</div><div style="flex:1"><div class="es-n">' + esc(e.n) + '</div><div class="es-role">' + esc(e.r) + '</div></div></a>';
+      }).join('') : '<div style="padding:14px;text-align:center;color:var(--text-tertiary);font-size:12.5px">' + (q ? 'No matches' : 'No employees in the directory yet.') + '</div>';
+      fitHeights();
     }
-    input.addEventListener('input', function () { draw(input.value.trim()); });
+    var t; input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { draw(input.value.trim()); }, 200); });
     draw('');
   }
   function wireApps() {
     Array.prototype.forEach.call(document.querySelectorAll('.app[data-app]'), function (a) {
-      a.addEventListener('click', function () { if (window.showToast) showToast('Opening ' + a.dataset.app, 'Signing you in securely via SSO…', 'info'); });
+      a.addEventListener('click', function () {});
     });
   }
   function wireNotes() {
@@ -672,6 +761,24 @@
 
     ensureNew();
     render();
+
+    // Pull the account's real requests, tasks and announcements, then redraw.
+    Promise.all([loadRequests(), loadTasks(), loadAnnouncements()]).then(function (r) {
+      DATA.requests = r[0]; DATA.tasks = r[1]; DATA.announcements = r[2];
+      render();
+    }).catch(function () { DATA.requests = DATA.requests || []; DATA.tasks = DATA.tasks || []; DATA.announcements = DATA.announcements || []; render(); });
+
+    // A Supabase identity resolves after first paint — patch the greeting in place.
+    document.addEventListener('lc-identity', function (e) {
+      if (!useIdentity(e.detail)) return;
+      if (fn) fn.textContent = DATA.user.first;
+      var hn = document.querySelector('.hero-name'); if (hn) hn.textContent = 'Welcome back' + (DATA.user.first ? ', ' + DATA.user.first : '');
+      var hs = document.querySelector('.hero-company .hc-sub'); if (hs && e.detail.dept) hs.textContent = DATA.user.dept;
+      var hi = document.querySelector('.hero-photo-img'); if (hi) hi.remove();
+      var hf = document.querySelector('.hero-photo-fallback'); if (hf) hf.textContent = DATA.user.avatar;
+      var hp = document.querySelector('.hp-name'); if (hp) hp.textContent = DATA.user.first;
+      var hr2 = document.querySelector('.hp-role'); if (hr2) hr2.textContent = DATA.user.role;
+    });
 
     $('addBtn').addEventListener('click', openModal);
     $('wmClose').addEventListener('click', closeModal);
@@ -711,7 +818,7 @@
     window.addEventListener('resize', reflow);
 
     window.addEventListener('load', function () {
-      setTimeout(function () { if (window.showToast) showToast('Welcome back, ' + DATA.user.first + '! 👋', 'Drag a tile’s corner to resize it across the 6 columns.', 'info'); }, 700);
+      setTimeout(function () { if (window.showToast) showToast('Welcome back' + (DATA.user.first ? ', ' + DATA.user.first : '') + '! 👋', 'Drag a tile’s corner to resize it across the 6 columns.', 'info'); }, 700);
     });
   }
   function closeSizePop() { var p = document.getElementById('sizePop'); if (p) p.classList.remove('show'); sizePopTile = null; }

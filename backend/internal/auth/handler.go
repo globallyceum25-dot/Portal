@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -9,21 +10,26 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	"lyceumconnect/backend/internal/audit"
+	"lyceumconnect/backend/internal/access"
 	"lyceumconnect/backend/internal/config"
 	"lyceumconnect/backend/internal/httpx"
-	"lyceumconnect/backend/internal/models"
 	"lyceumconnect/backend/internal/store"
 )
 
 type Handler struct {
-	cfg   config.Config
-	store store.Store
-	authr *Authenticator // nil until Entra ID is configured
+	cfg      config.Config
+	store    store.Store
+	access   *access.Service
+	authr    *Authenticator    // nil until Entra ID is configured
+	supabase *SupabaseVerifier // nil until SUPABASE_URL is set
 }
 
-func NewHandler(cfg config.Config, s store.Store) *Handler {
-	h := &Handler{cfg: cfg, store: s}
+func NewHandler(cfg config.Config, s store.Store, acc *access.Service) *Handler {
+	h := &Handler{cfg: cfg, store: s, access: acc}
+	if cfg.SupabaseURL != "" {
+		h.supabase = NewSupabaseVerifier(context.Background(), cfg.SupabaseURL)
+		log.Printf("Supabase sign-in enabled (%s)", cfg.SupabaseURL)
+	}
 	if cfg.Entra.Configured() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -38,57 +44,60 @@ func NewHandler(cfg config.Config, s store.Store) *Handler {
 }
 
 type devLoginReq struct {
-	Email    string `json:"email"`
-	Name     string `json:"name"`
-	TenantID string `json:"tenant_id"`
-	Role     string `json:"role"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
 }
 
-// DevLogin issues a real JWT without Entra, for local development only. It is
-// registered only when DEV_AUTH=true. This lets the whole spine be exercised
-// before the Entra tenant is wired up — real SSO replaces it via Login/Callback.
+// session is what every sign-in returns: a session token plus the account.
+// A new account is "pending" until an administrator approves it.
+func (h *Handler) session(c echo.Context, id access.Identity) error {
+	user, err := h.access.SignIn(c.Request().Context(), id)
+	if err != nil {
+		var ae *access.Error
+		if errors.As(err, &ae) {
+			return httpx.Err(c, ae.Code, ae.Msg)
+		}
+		return httpx.Err(c, http.StatusInternalServerError, "could not sign in")
+	}
+	token, exp, err := Issue(h.cfg, *user)
+	if err != nil {
+		return httpx.Err(c, http.StatusInternalServerError, "could not issue token")
+	}
+	return httpx.OK(c, map[string]any{"token": token, "expires_at": exp, "user": user})
+}
+
+// DevLogin signs in by email alone, for local development only. It is
+// registered only when DEV_AUTH=true. It proves nothing about identity, so it
+// grants nothing either: new accounts are pending like any other sign-in, and
+// roles are never taken from the request.
 func (h *Handler) DevLogin(c echo.Context) error {
 	var req devLoginReq
 	if err := c.Bind(&req); err != nil {
 		return httpx.Err(c, http.StatusBadRequest, "invalid body")
 	}
-	req.Email = strings.TrimSpace(req.Email)
-	if req.Email == "" {
-		return httpx.Err(c, http.StatusBadRequest, "email is required")
-	}
-	role := models.Role(req.Role)
-	if role == "" {
-		role = models.RoleEmployee
-	}
-	if !role.Valid() {
-		return httpx.Err(c, http.StatusBadRequest, "unknown role: "+req.Role)
-	}
-	if req.TenantID == "" {
-		req.TenantID = "lgh" // default to the group tenant for convenience
-	}
-	if req.Name == "" {
-		req.Name = req.Email
-	}
+	return h.session(c, access.Identity{Email: req.Email, Name: req.Name, Provider: "dev"})
+}
 
-	user, err := h.store.UpsertUser(c.Request().Context(), &models.User{
-		Email: req.Email, Name: req.Name, TenantID: req.TenantID, Role: role,
-	})
+type supabaseLoginReq struct {
+	AccessToken string `json:"access_token"`
+}
+
+// SupabaseLogin exchanges a Supabase access token (from supabase-js after the
+// user signs in) for a portal session. The token is verified against the
+// Supabase project's public keys.
+func (h *Handler) SupabaseLogin(c echo.Context) error {
+	if h.supabase == nil {
+		return httpx.Err(c, http.StatusNotImplemented, "Supabase sign-in is not configured (set SUPABASE_URL)")
+	}
+	var req supabaseLoginReq
+	if err := c.Bind(&req); err != nil || strings.TrimSpace(req.AccessToken) == "" {
+		return httpx.Err(c, http.StatusBadRequest, "access_token is required")
+	}
+	su, err := h.supabase.Verify(c.Request().Context(), req.AccessToken)
 	if err != nil {
-		return httpx.Err(c, http.StatusInternalServerError, "could not persist user")
+		return httpx.Err(c, http.StatusUnauthorized, "could not verify the Supabase session")
 	}
-
-	token, exp, err := Issue(h.cfg, *user)
-	if err != nil {
-		return httpx.Err(c, http.StatusInternalServerError, "could not issue token")
-	}
-
-	_ = audit.Record(c.Request().Context(), h.store, *user, "auth.dev_login", "user:"+user.ID, nil)
-
-	return httpx.OK(c, map[string]any{
-		"token":      token,
-		"expires_at": exp,
-		"user":       user,
-	})
+	return h.session(c, access.Identity{Email: su.Email, Name: su.Name, Provider: "supabase", Subject: su.ID})
 }
 
 // Login begins the Microsoft Entra ID OIDC authorization-code flow: it stores a
@@ -142,15 +151,19 @@ func (h *Handler) Callback(c echo.Context) error {
 		return httpx.Err(c, http.StatusUnauthorized, "could not verify identity")
 	}
 
-	user, err := h.store.UpsertUser(req.Context(), func() *models.User { u := ec.toUser(); return &u }())
+	email, name := ec.identity()
+	user, err := h.access.SignIn(req.Context(), access.Identity{Email: email, Name: name, Provider: "entra", Subject: ec.OID})
 	if err != nil {
+		var ae *access.Error
+		if errors.As(err, &ae) {
+			return httpx.Err(c, ae.Code, ae.Msg)
+		}
 		return httpx.Err(c, http.StatusInternalServerError, "could not provision user")
 	}
 	token, _, err := Issue(h.cfg, *user)
 	if err != nil {
 		return httpx.Err(c, http.StatusInternalServerError, "could not issue token")
 	}
-	_ = audit.Record(req.Context(), h.store, *user, "auth.sso_login", "user:"+user.ID, map[string]any{"idp": "entra"})
 
 	// Hand the token to the SPA via the fragment (kept out of server logs/referrers).
 	sep := "#"

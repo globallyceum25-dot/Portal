@@ -712,7 +712,6 @@
       <a href="request-tracking.html" class="nav-item active">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
         <span class="nav-item-text">My Requests</span>
-        <span class="nav-badge">3</span>
       </a>
       <div class="sidebar-section-label">Resources</div>
       <a href="knowledge-center.html" class="nav-item">
@@ -723,7 +722,6 @@
       <a href="announcements.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         <span class="nav-item-text">Announcements</span>
-        <span class="nav-badge">5</span>
       </a>
       <a href="employee-directory.html" class="nav-item">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -747,10 +745,10 @@
     </nav>
     <div class="sidebar-footer">
       <a href="profile.html" class="sidebar-user">
-        <div class="sidebar-avatar">LT</div>
+        <div class="sidebar-avatar"></div>
         <div class="sidebar-user-info">
-          <div class="sidebar-user-name">LGH IT Test</div>
-          <div class="sidebar-user-role">IT Governance Lead</div>
+          <div class="sidebar-user-name"></div>
+          <div class="sidebar-user-role"></div>
         </div>
       </a>
     </div>
@@ -775,33 +773,14 @@
         <div class="relative" style="position:relative">
           <button class="topbar-btn" id="notifBtn" onclick="toggleNotifications()">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="topbar-notif-dot"></span>
           </button>
           <div class="notif-dropdown" id="notifDropdown">
             <div class="notif-header">
               <h4>Notifications</h4>
               <button class="btn btn-ghost btn-sm">Mark all read</button>
             </div>
-            <div class="notif-item">
-              <div class="notif-dot-badge"></div>
-              <div>
-                <div class="notif-text"><strong>REQ-2025-047</strong> has been assigned to IT Support team.</div>
-                <span class="notif-time">2 hours ago</span>
-              </div>
-            </div>
-            <div class="notif-item">
-              <div class="notif-dot-badge"></div>
-              <div>
-                <div class="notif-text"><strong>REQ-2025-046</strong> is pending your approval.</div>
-                <span class="notif-time">5 hours ago</span>
-              </div>
-            </div>
-            <div class="notif-item">
-              <div class="notif-dot-badge" style="background:#22C55E"></div>
-              <div>
-                <div class="notif-text"><strong>REQ-2025-045</strong> has been completed.</div>
-                <span class="notif-time">Yesterday</span>
-              </div>
+            <div class="notif-item" style="justify-content:center">
+              <div class="notif-text" style="color:var(--text-tertiary)">No notifications yet.</div>
             </div>
           </div>
         </div>
@@ -813,10 +792,10 @@
         </button>
         <div class="topbar-divider"></div>
         <a href="profile.html" class="topbar-user">
-          <div class="topbar-avatar">LT</div>
+          <div class="topbar-avatar"></div>
           <div class="topbar-user-info">
-            <div class="topbar-user-name">LGH IT Test</div>
-            <div class="topbar-user-dept">IT Governance</div>
+            <div class="topbar-user-name"></div>
+            <div class="topbar-user-dept"></div>
           </div>
         </a>
       </div>
@@ -832,7 +811,7 @@
             <h1>My Requests</h1>
             <p>Track and manage all your service requests in one place.</p>
           </div>
-          <a href="service-catalog.html" class="btn btn-primary">
+          <a href="service-catalog.html" class="btn btn-primary" data-requires="requests.create">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             New Request
           </a>
@@ -846,7 +825,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">2</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Open</div>
           </div>
         </div>
@@ -855,7 +834,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">1</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Pending Approval</div>
           </div>
         </div>
@@ -864,7 +843,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">3</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">In Progress</div>
           </div>
         </div>
@@ -873,7 +852,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
           <div class="stat-card-info">
-            <div class="stat-card-value">14</div>
+            <div class="stat-card-value">0</div>
             <div class="stat-card-label">Completed</div>
           </div>
         </div>
@@ -943,11 +922,11 @@
 
       <!-- Tabs -->
       <div class="req-tabs">
-        <div class="req-tab active" data-tab="all" onclick="switchTab('all')">All Requests <span class="tab-count">8</span></div>
-        <div class="req-tab" data-tab="open" onclick="switchTab('open')">Open <span class="tab-count">2</span></div>
-        <div class="req-tab" data-tab="pending" onclick="switchTab('pending')">Pending <span class="tab-count">1</span></div>
-        <div class="req-tab" data-tab="inprogress" onclick="switchTab('inprogress')">In Progress <span class="tab-count">3</span></div>
-        <div class="req-tab" data-tab="completed" onclick="switchTab('completed')">Completed <span class="tab-count">14</span></div>
+        <div class="req-tab active" data-tab="all" onclick="switchTab('all')">All Requests <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="open" onclick="switchTab('open')">Open <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="pending" onclick="switchTab('pending')">Pending <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="inprogress" onclick="switchTab('inprogress')">In Progress <span class="tab-count">0</span></div>
+        <div class="req-tab" data-tab="completed" onclick="switchTab('completed')">Completed <span class="tab-count">0</span></div>
       </div>
 
       <!-- Requests Table -->
@@ -973,8 +952,8 @@
           <div class="empty-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           </div>
-          <h3>No requests found</h3>
-          <p>Try adjusting your filters or search query.</p>
+          <h3 id="emptyTitle">No requests found</h3>
+          <p id="emptyText">Try adjusting your filters or search query.</p>
         </div>
       </div>
 
@@ -987,8 +966,8 @@
   <div class="side-panel" id="detailPanel">
     <div class="sp-header">
       <div class="sp-title-block">
-        <div class="sp-req-id" id="sp-id">REQ-2025-047</div>
-        <div class="sp-req-title" id="sp-title">IT Support - Laptop Overheating</div>
+        <div class="sp-req-id" id="sp-id"></div>
+        <div class="sp-req-title" id="sp-title"></div>
         <div class="sp-meta-row">
           <span id="sp-status-pill"></span>
           <span id="sp-priority-badge"></span>
@@ -1018,10 +997,10 @@
       <div class="sla-bar-wrap">
         <div class="sla-bar-header">
           <span id="sp-sla-label">On Track</span>
-          <span id="sp-sla-pct">68%</span>
+          <span id="sp-sla-pct"></span>
         </div>
         <div class="sla-track">
-          <div class="sla-fill good" id="sp-sla-fill" style="width:68%"></div>
+          <div class="sla-fill good" id="sp-sla-fill" style="width:0%"></div>
         </div>
         <div style="display:flex;justify-content:space-between;margin-top:var(--space-1);font-size:0.72rem;color:var(--text-tertiary)">
           <span id="sp-sla-start"></span>
@@ -1055,202 +1034,11 @@
 // ═══════════════════════════════════════════════════════════
 // DATA
 // ═══════════════════════════════════════════════════════════
-let requests = [
-  {
-    id: 'REQ-2025-047', service: 'IT Support - Laptop Overheating', cat: 'IT',
-    priority: 'high', status: 'inprogress',
-    created: '28 May 2025', sla: '29 May 2025', slaOverdue: true,
-    assignedTo: 'Mark Johnson', assignedDept: 'IT Support',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 95,
-    comments: [
-      { initials: 'MJ', name: 'Mark Johnson', time: '28 May, 10:42 AM', text: 'Ticket received and assigned. Reviewing hardware diagnostics.' },
-      { initials: 'SP', name: 'Sudaraka Perera', time: '28 May, 11:15 AM', text: 'Please note the laptop also shuts down intermittently under load.' },
-      { initials: 'MJ', name: 'Mark Johnson', time: '28 May, 3:00 PM', text: 'Running thermal tests. Likely dust clog in cooling fan — will clean or replace.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '28 May 2025, 09:30 AM', desc: 'Request submitted via Service Portal', state: 'done' },
-      { label: 'Under Review', time: '28 May 2025, 09:45 AM', desc: 'Ticket reviewed and categorised as hardware issue', state: 'done' },
-      { label: 'Approved', time: '28 May 2025, 10:00 AM', desc: 'Approved by IT Manager for hardware intervention', state: 'done' },
-      { label: 'In Progress', time: '28 May 2025, 10:42 AM', desc: 'Assigned to Mark Johnson, IT Support Level 2', state: 'active' },
-      { label: 'Completed', time: '—', desc: 'Pending resolution', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-046', service: 'Service Letter Request', cat: 'HR',
-    priority: 'medium', status: 'pending',
-    created: '27 May 2025', sla: '30 May 2025', slaOverdue: false,
-    assignedTo: 'Fatima Al-Rashid', assignedDept: 'HR Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 45,
-    comments: [
-      { initials: 'FA', name: 'Fatima Al-Rashid', time: '27 May, 2:15 PM', text: 'Request received. Pending line manager approval before processing.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '27 May 2025, 01:20 PM', desc: 'Request submitted via Service Portal', state: 'done' },
-      { label: 'Under Review', time: '27 May 2025, 02:10 PM', desc: 'Request reviewed by HR team', state: 'done' },
-      { label: 'Approved', time: '—', desc: 'Awaiting line manager approval', state: 'active' },
-      { label: 'In Progress', time: '—', desc: 'Pending approval', state: 'pending' },
-      { label: 'Completed', time: '—', desc: 'Pending', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-045', service: 'Company Vehicle Booking - VIP Shuttle', cat: 'Admin',
-    priority: 'low', status: 'completed',
-    created: '25 May 2025', sla: '25 May 2025', slaOverdue: false,
-    assignedTo: 'Omar Hassan', assignedDept: 'Admin & Facilities',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'OH', name: 'Omar Hassan', time: '25 May, 08:55 AM', text: 'Shuttle vehicle booking confirmed for VIP delegation.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '25 May 2025, 08:00 AM', desc: 'Vehicle booking request submitted', state: 'done' },
-      { label: 'Under Review', time: '25 May 2025, 08:30 AM', desc: 'Vehicle availability checked', state: 'done' },
-      { label: 'Approved', time: '25 May 2025, 08:45 AM', desc: 'Booking approved and vehicle assigned', state: 'done' },
-      { label: 'In Progress', time: '25 May 2025, 10:00 AM', desc: 'Driver assigned and route mapped', state: 'done' },
-      { label: 'Completed', time: '25 May 2025, 01:00 PM', desc: 'Shuttle transport completed successfully', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-044', service: 'AC Not Working - Office 3B', cat: 'FM',
-    priority: 'high', status: 'inprogress',
-    created: '24 May 2025', sla: '25 May 2025', slaOverdue: true,
-    assignedTo: 'Ravi Kumar', assignedDept: 'Facilities Management',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 110,
-    comments: [
-      { initials: 'RK', name: 'Ravi Kumar', time: '24 May, 11:00 AM', text: 'Technician dispatched. Identified compressor fault — spare part ordered.' },
-      { initials: 'SP', name: 'Sudaraka Perera', time: '25 May, 09:00 AM', text: 'Temperature in office 3B is unbearable. Please escalate.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '24 May 2025, 09:30 AM', desc: 'AC fault reported via portal', state: 'done' },
-      { label: 'Under Review', time: '24 May 2025, 10:00 AM', desc: 'FM team acknowledged and dispatched technician', state: 'done' },
-      { label: 'Approved', time: '24 May 2025, 10:30 AM', desc: 'Repair work approved', state: 'done' },
-      { label: 'In Progress', time: '24 May 2025, 11:00 AM', desc: 'Awaiting spare part delivery', state: 'active' },
-      { label: 'Completed', time: '—', desc: 'Pending part replacement', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-043', service: 'Software Installation - Adobe', cat: 'IT',
-    priority: 'medium', status: 'open',
-    created: '23 May 2025', sla: '28 May 2025', slaOverdue: false,
-    assignedTo: 'Unassigned', assignedDept: 'IT Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 20,
-    comments: [],
-    timeline: [
-      { label: 'Submitted', time: '23 May 2025, 02:15 PM', desc: 'Software request submitted with license justification', state: 'done' },
-      { label: 'Under Review', time: '—', desc: 'Awaiting IT team review', state: 'active' },
-      { label: 'Approved', time: '—', desc: 'Pending approval', state: 'pending' },
-      { label: 'In Progress', time: '—', desc: 'Pending', state: 'pending' },
-      { label: 'Completed', time: '—', desc: 'Pending', state: 'pending' }
-    ]
-  },
-  {
-    id: 'REQ-2025-042', service: 'Bank Detail Update', cat: 'HR',
-    priority: 'low', status: 'completed',
-    created: '20 May 2025', sla: '22 May 2025', slaOverdue: false,
-    assignedTo: 'Fatima Al-Rashid', assignedDept: 'HR Department',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'FA', name: 'Fatima Al-Rashid', time: '21 May, 10:00 AM', text: 'Bank details have been updated in the payroll system. Changes effective next cycle.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '20 May 2025, 09:00 AM', desc: 'Bank detail update request submitted', state: 'done' },
-      { label: 'Under Review', time: '20 May 2025, 10:30 AM', desc: 'Documents verified', state: 'done' },
-      { label: 'Approved', time: '21 May 2025, 09:00 AM', desc: 'Approved by Payroll Manager', state: 'done' },
-      { label: 'In Progress', time: '21 May 2025, 09:30 AM', desc: 'Updating records in HR system', state: 'done' },
-      { label: 'Completed', time: '21 May 2025, 10:00 AM', desc: 'Bank details updated successfully', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-041', service: 'Stationery Request', cat: 'Admin',
-    priority: 'low', status: 'completed',
-    created: '18 May 2025', sla: '20 May 2025', slaOverdue: false,
-    assignedTo: 'Omar Hassan', assignedDept: 'Admin & Facilities',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'OH', name: 'Omar Hassan', time: '19 May, 03:30 PM', text: 'Stationery items delivered to HR office.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '18 May 2025, 10:00 AM', desc: 'Stationery list submitted', state: 'done' },
-      { label: 'Under Review', time: '18 May 2025, 11:00 AM', desc: 'Stock availability confirmed', state: 'done' },
-      { label: 'Approved', time: '18 May 2025, 11:30 AM', desc: 'Request approved', state: 'done' },
-      { label: 'In Progress', time: '19 May 2025, 02:00 PM', desc: 'Items being prepared for delivery', state: 'done' },
-      { label: 'Completed', time: '19 May 2025, 03:30 PM', desc: 'Items delivered to HR office', state: 'done' }
-    ]
-  },
-  {
-    id: 'REQ-2025-040', service: 'VPN Access Request', cat: 'IT',
-    priority: 'high', status: 'completed',
-    created: '15 May 2025', sla: '17 May 2025', slaOverdue: false,
-    assignedTo: 'Mark Johnson', assignedDept: 'IT Support',
-    requestor: 'Sudaraka Perera', requestorDept: 'IT Governance',
-    slaPct: 100,
-    comments: [
-      { initials: 'MJ', name: 'Mark Johnson', time: '16 May, 09:00 AM', text: 'VPN credentials provisioned and sent to your email.' }
-    ],
-    timeline: [
-      { label: 'Submitted', time: '15 May 2025, 08:00 AM', desc: 'VPN access request submitted', state: 'done' },
-      { label: 'Under Review', time: '15 May 2025, 09:00 AM', desc: 'Security review conducted', state: 'done' },
-      { label: 'Approved', time: '15 May 2025, 02:00 PM', desc: 'Access approved by IT Security', state: 'done' },
-      { label: 'In Progress', time: '16 May 2025, 08:30 AM', desc: 'Provisioning VPN account', state: 'done' },
-      { label: 'Completed', time: '16 May 2025, 09:00 AM', desc: 'VPN credentials sent to user email', state: 'done' }
-    ]
-  }
-];
+// Filled only from real sources: the Go backend (live script below) or the
+// signed-in Supabase account (hydrateRequests). No sample rows.
+let requests = [];
 
-// Load session storage requests
-(function loadSessionRequests() {
-  const mockSession = JSON.parse(sessionStorage.getItem('lc-mock-requests') || '[]');
-  const catMap = {
-    'Information Technology': 'IT',
-    'Human Resources': 'HR',
-    'Group Facility Management': 'FM',
-    'Administration': 'Admin',
-    'IT Security': 'IT',
-    'General Support': 'Admin',
-    'IT Support Request': 'IT',
-    'HR Service Request': 'HR',
-    'Facility Request': 'FM',
-    'Administrative Request': 'Admin',
-    'Access & Security Request': 'IT'
-  };
-  mockSession.forEach(r => {
-    if (requests.some(req => req.id === r.id)) return;
-    
-    const mappedCat = catMap[r.category] || catMap[r.service] || 'Admin';
-    const cleanPriority = (r.priority || 'medium').toLowerCase();
-    const cleanStatus = (r.status || 'open').toLowerCase();
-
-    requests.unshift({
-      id: r.id,
-      service: r.title,
-      cat: mappedCat,
-      priority: cleanPriority,
-      status: cleanStatus,
-      created: r.created,
-      sla: r.due === 'Flexible' ? '30 May 2025' : r.due,
-      slaOverdue: false,
-      assignedTo: 'Unassigned',
-      assignedDept: mappedCat + ' Support Desk',
-      requestor: 'Sudaraka Perera',
-      requestorDept: 'IT Governance',
-      slaPct: 10,
-      comments: [],
-      timeline: [
-        { label: 'Submitted', time: r.created + ', 02:00 PM', desc: 'Request submitted via Service Portal', state: 'done' },
-        { label: 'Under Review', time: '—', desc: 'Awaiting team review', state: 'active' },
-        { label: 'Approved', time: '—', desc: 'Pending', state: 'pending' },
-        { label: 'In Progress', time: '—', desc: 'Pending', state: 'pending' },
-        { label: 'Completed', time: '—', desc: 'Pending', state: 'pending' }
-      ]
-    });
-  });
-})();
+const escHtml = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 // ═══════════════════════════════════════════════════════════
 // RENDER TABLE
@@ -1316,28 +1104,34 @@ function renderTable(data) {
   const empty = document.getElementById('emptyState');
   if (!data.length) {
     tbody.innerHTML = '';
+    const none = !requests.length;
+    document.getElementById('emptyTitle').textContent = none ? 'No requests yet' : 'No requests found';
+    document.getElementById('emptyText').innerHTML = none
+      ? 'Requests you raise will appear here. <a href="service-catalog.html" style="color:var(--primary);font-weight:600">Raise a request →</a>'
+      : 'Try adjusting your filters or search query.';
     empty.style.display = 'block';
     return;
   }
   empty.style.display = 'none';
   tbody.innerHTML = data.map(r => {
-    const sc = statusConfig[r.status];
-    const pc = priorityConfig[r.priority];
+    const sc = statusConfig[r.status] || statusConfig.open;
+    const pc = priorityConfig[r.priority] || priorityConfig.medium;
+    const id = escHtml(r.id);
     return `
-    <tr onclick="openPanel('${r.id}')">
-      <td><span class="req-id">${r.id}</span></td>
-      <td><div class="req-service">${r.service}</div></td>
-      <td><span class="cat-badge ${catConfig[r.cat]}">${r.cat}</span></td>
+    <tr onclick="openPanel('${id}')">
+      <td><span class="req-id">${id}</span></td>
+      <td><div class="req-service">${escHtml(r.service)}</div></td>
+      <td><span class="cat-badge ${catConfig[r.cat] || ''}">${escHtml(r.cat)}</span></td>
       <td>
         <span class="priority-dot ${pc.cls}">
           ${pc.label}
         </span>
       </td>
       <td><span class="${sc.cls}">${sc.label}</span></td>
-      <td style="font-size:0.82rem;color:var(--text-secondary)">${r.created}</td>
-      <td><span class="sla-due ${r.slaOverdue ? 'overdue' : ''}">${r.sla}${r.slaOverdue ? ' ⚠' : ''}</span></td>
+      <td style="font-size:0.82rem;color:var(--text-secondary)">${escHtml(r.created)}</td>
+      <td><span class="sla-due ${r.slaOverdue ? 'overdue' : ''}">${escHtml(r.sla)}${r.slaOverdue ? ' ⚠' : ''}</span></td>
       <td>
-        <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openPanel('${r.id}')">
+        <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openPanel('${id}')">
           View
         </button>
       </td>
@@ -1457,8 +1251,8 @@ function openPanel(id) {
   const r = requests.find(x => x.id === id);
   if (!r) return;
 
-  const sc = statusConfig[r.status];
-  const pc = priorityConfig[r.priority];
+  const sc = statusConfig[r.status] || statusConfig.open;
+  const pc = priorityConfig[r.priority] || priorityConfig.medium;
 
   document.getElementById('sp-id').textContent    = r.id;
   document.getElementById('sp-title').textContent = r.service;
@@ -1473,14 +1267,14 @@ function openPanel(id) {
   priEl.innerHTML = `<span></span>${pc.label} Priority`;
 
   // Timeline
-  document.getElementById('sp-timeline').innerHTML = r.timeline.map(t => `
+  document.getElementById('sp-timeline').innerHTML = (r.timeline || []).map(t => `
     <div class="timeline-item ${t.state === 'pending' ? 'pending-step' : ''}">
       <div class="timeline-dot ${t.state}">
         <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
-      <div class="timeline-title">${t.label}</div>
-      <div class="timeline-time">${t.time}</div>
-      <div class="timeline-desc">${t.desc}</div>
+      <div class="timeline-title">${escHtml(t.label)}</div>
+      <div class="timeline-time">${escHtml(t.time)}</div>
+      <div class="timeline-desc">${escHtml(t.desc)}</div>
     </div>
   `).join('');
 
@@ -1488,28 +1282,28 @@ function openPanel(id) {
   document.getElementById('sp-info-grid').innerHTML = `
     <div class="info-card">
       <div class="info-card-label">Requested By</div>
-      <div class="info-card-value">${r.requestor}</div>
-      <div class="info-card-sub">${r.requestorDept}</div>
+      <div class="info-card-value">${escHtml(r.requestor || '—')}</div>
+      <div class="info-card-sub">${escHtml(r.requestorDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">Assigned To</div>
-      <div class="info-card-value">${r.assignedTo}</div>
-      <div class="info-card-sub">${r.assignedDept}</div>
+      <div class="info-card-value">${escHtml(r.assignedTo || 'Unassigned')}</div>
+      <div class="info-card-sub">${escHtml(r.assignedDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">Category</div>
-      <div class="info-card-value">${r.cat}</div>
-      <div class="info-card-sub">${r.assignedDept}</div>
+      <div class="info-card-value">${escHtml(r.cat)}</div>
+      <div class="info-card-sub">${escHtml(r.assignedDept || '')}</div>
     </div>
     <div class="info-card">
       <div class="info-card-label">SLA Deadline</div>
-      <div class="info-card-value" style="${r.slaOverdue ? 'color:#DC2626' : ''}">${r.sla}</div>
+      <div class="info-card-value" style="${r.slaOverdue ? 'color:#DC2626' : ''}">${escHtml(r.sla)}</div>
       <div class="info-card-sub">${r.slaOverdue ? '⚠ Overdue' : 'On Track'}</div>
     </div>
   `;
 
   // SLA
-  const pct = Math.min(r.slaPct, 110);
+  const pct = Math.min(r.slaPct || 0, 110);
   const fillCls = pct >= 100 ? 'over' : pct >= 70 ? 'warn' : 'good';
   const fillW   = Math.min(pct, 100);
   document.getElementById('sp-sla-label').textContent = pct >= 100 ? 'Overdue' : pct >= 70 ? 'At Risk' : 'On Track';
@@ -1522,16 +1316,16 @@ function openPanel(id) {
 
   // Comments
   const cList = document.getElementById('sp-comments');
-  if (r.comments.length) {
+  if ((r.comments || []).length) {
     cList.innerHTML = r.comments.map(c => `
       <div class="comment-item">
-        <div class="comment-avatar">${c.initials}</div>
+        <div class="comment-avatar">${escHtml(c.initials)}</div>
         <div class="comment-bubble">
           <div class="comment-header">
-            <span class="comment-name">${c.name}</span>
-            <span class="comment-time">${c.time}</span>
+            <span class="comment-name">${escHtml(c.name)}</span>
+            <span class="comment-time">${escHtml(c.time)}</span>
           </div>
-          <div class="comment-text">${c.text}</div>
+          <div class="comment-text">${escHtml(c.text)}</div>
         </div>
       </div>
     `).join('');
@@ -1563,14 +1357,15 @@ function addComment() {
   const timeStr = now.toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
   const div = document.createElement('div');
   div.className = 'comment-item';
+  const me = window.LCIdentity || (window.lcSessionIdentity && window.lcSessionIdentity()) || { name: 'You', initials: 'ME' };
   div.innerHTML = `
-    <div class="comment-avatar">SP</div>
+    <div class="comment-avatar">${escHtml(me.initials)}</div>
     <div class="comment-bubble">
       <div class="comment-header">
-        <span class="comment-name">Sudaraka Perera</span>
-        <span class="comment-time">${timeStr}</span>
+        <span class="comment-name">${escHtml(me.name)}</span>
+        <span class="comment-time">${escHtml(timeStr)}</span>
       </div>
-      <div class="comment-text">${text}</div>
+      <div class="comment-text">${escHtml(text)}</div>
     </div>
   `;
   cList.appendChild(div);
@@ -1604,7 +1399,7 @@ updateCounters();
 renderTable(requests);
 lucide.createIcons();
 
-// Merge live Supabase requests (by id) when signed in — never clobbers demo rows.
+// Merge the signed-in Supabase account's requests (by id).
 (async function hydrateRequests() {
   try {
     if (!window.LCData) return;
@@ -1668,6 +1463,14 @@ lucide.createIcons();
   };
 
   // Backend JobCard -> the shape this page's renderer expects.
+  // Share of the SLA window used so far (real timestamps, not a guess).
+  function slaPct(jc) {
+    var start = new Date(jc.created_at).getTime(), due = new Date(jc.sla_deadline).getTime();
+    var end = jc.status === 'completed' ? new Date(jc.updated_at || Date.now()).getTime() : Date.now();
+    if (!(due > start)) return 0;
+    return Math.max(0, Math.round((end - start) / (due - start) * 100));
+  }
+
   function mapCard(jc) {
     var overdue = jc.status !== 'completed' && new Date(jc.sla_deadline) < new Date();
     var timeline = (jc.timeline || []).map(function (t) {
@@ -1686,7 +1489,7 @@ lucide.createIcons();
       assignedDept: prettyStatus(jc.queue),
       requestor: jc.requester_name || jc.requester_email || '—',
       requestorDept: jc.tenant_id || '—',
-      slaPct: overdue ? 100 : 40,
+      slaPct: slaPct(jc),
       comments: [],
       timeline: timeline.length ? timeline : [{ label: 'Submitted', time: fmtTime(jc.created_at), desc: '', state: 'done' }],
       _raw: jc,
@@ -1703,8 +1506,8 @@ lucide.createIcons();
   async function load() {
     if (!window.LC || !LC.token()) return;
     if (!(await LC.health())) return;
-    var claims = LC.claims() || {};
-    var role = claims.role || 'employee';
+    var access = await LC.access();
+    var can = function (k) { return !!(access && access.permissions && access.permissions[k]); };
 
     var collected = [];
     try {
@@ -1712,11 +1515,21 @@ lucide.createIcons();
       (mine.requests || []).forEach(function (c) { collected.push(mapCard(c)); });
     } catch (e) { console.warn('my requests', e); }
 
+    // Queues follow permissions: IT review → the LGH IT queue; fulfilling →
+    // the ZTE and department queues. The backend limits each to the scope held.
+    // Requests in their view scope beyond their own (e.g. an HOD's department).
+    var scopeOrder = ['own', 'department', 'company', 'group'];
+    var viewScope = access && access.permissions ? access.permissions['requests.view'] : '';
+    if (scopeOrder.indexOf(viewScope) > 0) {
+      try {
+        var team = await LC.get('/api/requests?view=team');
+        dedupePush(collected, (team.requests || []).map(mapCard));
+      } catch (e) { console.warn('team requests', e); }
+    }
+
     var queues = [];
-    if (role === 'lgh_it_reviewer') queues = ['lgh_it_review'];
-    else if (role === 'zte_technician') queues = ['zte'];
-    else if (role === 'dept_staff' || role === 'company_admin') queues = ['department'];
-    else if (role === 'group_super_admin') queues = ['lgh_it_review', 'zte', 'department'];
+    if (can('requests.review')) queues.push('lgh_it_review');
+    if (can('requests.fulfil')) queues.push('zte', 'department');
 
     for (var i = 0; i < queues.length; i++) {
       try {
@@ -1725,11 +1538,12 @@ lucide.createIcons();
       } catch (e) { console.warn('queue', queues[i], e); }
     }
 
-    // Only repoint when the backend actually returned requests — an empty
-    // response must not wipe the demo / Supabase-merged rows.
-    if (!collected.length) return;
+    // Backend rows replace anything shown so far, except Supabase rows the
+    // backend doesn't know about.
+    var known = {}; collected.forEach(function (c) { known[c.id] = 1; });
+    var others = requests.filter(function (r) { return !known[r.id]; });
     requests.length = 0;
-    Array.prototype.push.apply(requests, collected);
+    Array.prototype.push.apply(requests, collected.concat(others));
     updateCounters();
     renderTable(requests);
     var badge = document.getElementById('lc-live-badge');
@@ -1737,21 +1551,28 @@ lucide.createIcons();
   }
 
   // --- Lifecycle actions injected into the detail panel ---
-  function actionsFor(jc, role) {
+  // The workflow steps this person may take on a request, from their
+  // permissions. The backend re-checks each one against the request's
+  // company and department.
+  function actionsFor(jc) {
     var s = jc.status, q = jc.queue, a = [];
-    var isStaff = ['dept_staff', 'lgh_it_reviewer', 'zte_technician', 'company_admin', 'group_super_admin'].indexOf(role) > -1;
-    if (role === 'hod_manager' && s === 'pending_approval') {
+    var me = (window.LCAccess && LCAccess.user && LCAccess.user.id) || (LC.claims() || {}).sub;
+    var can = function (k) { return LC.can(k); };
+    if (can('requests.approve') && s === 'pending_approval' && jc.requester_id !== me) {
       a.push(['Approve', 'approve', { decision: 'approve' }], ['Reject', 'approve', { decision: 'reject' }, true]);
     }
-    if ((role === 'lgh_it_reviewer' || role === 'group_super_admin') && q === 'lgh_it_review' && s === 'under_review') {
+    if (can('requests.review') && q === 'lgh_it_review' && s === 'under_review') {
       a.push(['Forward to ZTE', 'forward', {}], ['Reject', 'reject', {}, true]);
     }
-    if (isStaff && (s === 'under_review' || s === 'forwarded')) a.push(['Acknowledge', 'acknowledge', {}]);
-    if (isStaff && s === 'acknowledged') a.push(['Start work', 'start', {}]);
-    if (isStaff && s === 'in_progress') a.push(['Mark complete', 'complete', {}]);
-    if (jc.requester_id === (LC.claims() || {}).sub && s === 'completed' && !jc.csat) a.push(['Rate ★', 'csat', {}]);
+    if (can('requests.fulfil')) {
+      if (s === 'under_review' || s === 'forwarded') a.push(['Acknowledge', 'acknowledge', {}]);
+      if (s === 'acknowledged') a.push(['Start work', 'start', {}]);
+      if (s === 'in_progress') a.push(['Mark complete', 'complete', {}]);
+    }
+    if (jc.requester_id === me && s === 'completed' && !jc.csat) a.push(['Rate ★', 'csat', {}]);
     return a;
   }
+
 
   async function runAction(ref, endpoint, body, danger) {
     try {
@@ -1777,8 +1598,7 @@ lucide.createIcons();
     var row = requests.find(function (r) { return r.id === id; });
     var anchor = document.getElementById('sp-timeline');
     if (!row || !row._raw || !anchor) return;
-    var role = (LC.claims() || {}).role || 'employee';
-    var acts = actionsFor(row._raw, role);
+    var acts = actionsFor(row._raw);
 
     var bar = document.getElementById('lc-actionbar');
     if (bar) bar.remove();
@@ -1787,8 +1607,7 @@ lucide.createIcons();
     bar = document.createElement('div');
     bar.id = 'lc-actionbar';
     bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-tertiary)';
-    bar.innerHTML = '<div style="width:100%;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:2px">Actions · ' +
-      role.replace(/_/g, ' ') + '</div>' +
+    bar.innerHTML = '<div style="width:100%;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-tertiary);margin-bottom:2px">Actions</div>' +
       acts.map(function (x) {
         var cls = x[3] ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
         return '<button class="' + cls + '" onclick="lcRunAction(\'' + id + '\',\'' + x[1] + '\',' + JSON.stringify(x[2]) + ',' + (x[3] ? 'true' : 'false') + ')">' + x[0] + '</button>';

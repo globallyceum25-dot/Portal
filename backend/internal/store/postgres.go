@@ -3,8 +3,14 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"lyceumconnect/backend/internal/models"
@@ -15,9 +21,27 @@ import (
 // carries tenant_id for row-level isolation (spec §10 multi-tenancy).
 type Postgres struct{ pool *pgxpool.Pool }
 
-// NewPostgres opens a pooled connection and verifies connectivity.
-func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+// NewPostgres opens a pooled connection and verifies connectivity. schema,
+// when set, is the Postgres schema the backend's tables live in (e.g.
+// "lyceum_api" inside a shared Supabase database); every connection gets
+// search_path = schema, extensions, public so unqualified table names resolve
+// there and pgcrypto (Supabase keeps it in "extensions") still works.
+func NewPostgres(ctx context.Context, dsn, schema string) (*Postgres, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if schema != "" {
+		path, err := SearchPath(schema)
+		if err != nil {
+			return nil, err
+		}
+		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			_, err := c.Exec(ctx, "SET search_path TO "+path)
+			return err
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -28,35 +52,404 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 	return &Postgres{pool: pool}, nil
 }
 
+// SearchPath validates a schema name and returns the quoted search_path value
+// for it: the schema first, then Supabase's "extensions", then "public".
+func SearchPath(schema string) (string, error) {
+	if !validSchema.MatchString(schema) {
+		return "", fmt.Errorf("invalid DB_SCHEMA %q (use lowercase letters, digits and _)", schema)
+	}
+	return `"` + schema + `", extensions, public`, nil
+}
+
+var validSchema = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+
 func (p *Postgres) Kind() string                   { return "postgres" }
 func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
-func (p *Postgres) Close()                          { p.pool.Close() }
+func (p *Postgres) Close()                         { p.pool.Close() }
 
-func (p *Postgres) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
-	row := p.pool.QueryRow(ctx,
-		`SELECT id, email, name, tenant_id, role, created_at
-		   FROM users WHERE lower(email) = lower($1)`, email)
+// ---- Accounts ----------------------------------------------------------------
+
+const userCols = `u.id, u.email, u.name, coalesce(u.tenant_id, ''), u.department, u.status,
+	coalesce(u.requested_tenant_id, ''), u.requested_department, u.request_note, u.status_reason,
+	coalesce(u.reviewed_by, ''), u.reviewed_at, u.last_login_at, u.created_at, u.updated_at,
+	coalesce((SELECT array_agg(ur.role_id ORDER BY ur.position, ur.granted_at)
+	            FROM user_roles ur WHERE ur.user_id = u.id), '{}')`
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanUser(r rowScanner) (*models.User, error) {
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.TenantID, &u.Role, &u.CreatedAt); err != nil {
-		// no rows => treat as "not found", not an error, matching the memory store
-		return nil, nil
+	var status string
+	if err := r.Scan(&u.ID, &u.Email, &u.Name, &u.TenantID, &u.Department, &status,
+		&u.RequestedTenantID, &u.RequestedDepartment, &u.RequestNote, &u.StatusReason,
+		&u.ReviewedBy, &u.ReviewedAt, &u.LastLoginAt, &u.CreatedAt, &u.UpdatedAt, &u.RoleIDs); err != nil {
+		return nil, err
 	}
+	u.Status = models.AccountStatus(status)
 	return &u, nil
 }
 
-func (p *Postgres) UpsertUser(ctx context.Context, u *models.User) (*models.User, error) {
-	row := p.pool.QueryRow(ctx,
-		`INSERT INTO users (email, name, tenant_id, role)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (lower(email)) DO UPDATE
-		   SET name = EXCLUDED.name, tenant_id = EXCLUDED.tenant_id, role = EXCLUDED.role
-		 RETURNING id, email, name, tenant_id, role, created_at`,
-		u.Email, u.Name, u.TenantID, u.Role)
-	var out models.User
-	if err := row.Scan(&out.ID, &out.Email, &out.Name, &out.TenantID, &out.Role, &out.CreatedAt); err != nil {
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func (p *Postgres) GetUser(ctx context.Context, id string) (*models.User, error) {
+	u, err := scanUser(p.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users u WHERE u.id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return u, err
+}
+
+func (p *Postgres) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
+	u, err := scanUser(p.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users u WHERE lower(u.email) = lower($1)`, strings.TrimSpace(email)))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return u, err
+}
+
+func (p *Postgres) CreateUser(ctx context.Context, u *models.User) (*models.User, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	defer tx.Rollback(ctx)
+	var id string
+	err = tx.QueryRow(ctx,
+		`INSERT INTO users (email, name, tenant_id, department, status, requested_tenant_id,
+		                    requested_department, request_note, status_reason, reviewed_by, reviewed_at, last_login_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		 RETURNING id`,
+		strings.TrimSpace(u.Email), u.Name, nullable(u.TenantID), u.Department, string(u.Status),
+		nullable(u.RequestedTenantID), u.RequestedDepartment, u.RequestNote, u.StatusReason,
+		nullable(u.ReviewedBy), u.ReviewedAt, u.LastLoginAt).Scan(&id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrConflict
+		}
+		return nil, err
+	}
+	if err := replaceUserRoles(ctx, tx, id, u.RoleIDs, u.ReviewedBy); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return p.GetUser(ctx, id)
+}
+
+func (p *Postgres) UpdateUser(ctx context.Context, u *models.User) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
+		`UPDATE users SET name=$2, tenant_id=$3, department=$4, status=$5, requested_tenant_id=$6,
+		        requested_department=$7, request_note=$8, status_reason=$9, reviewed_by=$10,
+		        reviewed_at=$11, last_login_at=$12, updated_at=now()
+		  WHERE id=$1`,
+		u.ID, u.Name, nullable(u.TenantID), u.Department, string(u.Status), nullable(u.RequestedTenantID),
+		u.RequestedDepartment, u.RequestNote, u.StatusReason, nullable(u.ReviewedBy), u.ReviewedAt, u.LastLoginAt)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("no user %s", u.ID)
+	}
+	if err := replaceUserRoles(ctx, tx, u.ID, u.RoleIDs, u.ReviewedBy); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// replaceUserRoles sets the account's roles, keeping the original grant time
+// and grantor for roles it already had.
+func replaceUserRoles(ctx context.Context, tx pgx.Tx, userID string, roleIDs []string, by string) error {
+	if roleIDs == nil {
+		roleIDs = []string{}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_roles WHERE user_id=$1 AND NOT (role_id = ANY($2))`, userID, roleIDs); err != nil {
+		return err
+	}
+	b := &pgx.Batch{}
+	for i, r := range roleIDs {
+		b.Queue(`INSERT INTO user_roles (user_id, role_id, position, granted_by) VALUES ($1, $2, $3, $4)
+			 ON CONFLICT (user_id, role_id) DO UPDATE SET position = EXCLUDED.position`,
+			userID, r, i, nullable(by))
+	}
+	return tx.SendBatch(ctx, b).Close()
+}
+
+func (p *Postgres) DeleteUser(ctx context.Context, id string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, id)
+	return err
+}
+
+func (p *Postgres) ListUsers(ctx context.Context, f UserFilter) ([]models.User, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT `+userCols+` FROM users u
+		  WHERE ($1 = '' OR u.status = $1)
+		    AND ($2 = '' OR u.tenant_id = $2 OR u.requested_tenant_id = $2)
+		    AND ($3 = '' OR EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role_id = $3))
+		  ORDER BY u.created_at DESC`,
+		string(f.Status), f.TenantID, f.RoleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *u)
+	}
+	return out, rows.Err()
+}
+
+// ---- Sign-in identities --------------------------------------------------------
+
+func (p *Postgres) GetUserByIdentity(ctx context.Context, provider, subject string) (*models.User, error) {
+	u, err := scanUser(p.pool.QueryRow(ctx, `SELECT `+userCols+` FROM users u
+		JOIN user_identities i ON i.user_id = u.id WHERE i.provider = $1 AND i.subject = $2`, provider, subject))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return u, err
+}
+
+func (p *Postgres) IdentityOf(ctx context.Context, userID, provider string) (string, error) {
+	var sub string
+	err := p.pool.QueryRow(ctx, `SELECT subject FROM user_identities WHERE user_id = $1 AND provider = $2`, userID, provider).Scan(&sub)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return sub, err
+}
+
+func (p *Postgres) LinkIdentity(ctx context.Context, userID, provider, subject string) error {
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, $2, $3)
+		 ON CONFLICT (provider, subject) DO NOTHING`, userID, provider, subject)
+	if err != nil {
+		if isUniqueViolation(err) { // the account already has another subject for this provider
+			return ErrConflict
+		}
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		var owner string
+		if err := p.pool.QueryRow(ctx, `SELECT user_id FROM user_identities WHERE provider=$1 AND subject=$2`, provider, subject).Scan(&owner); err != nil {
+			return err
+		}
+		if owner != userID {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
+// ---- Roles -------------------------------------------------------------------
+
+func (p *Postgres) ListRoles(ctx context.Context) ([]models.RoleDef, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT id, coalesce(tenant_id, ''), name, description, system, locked, coalesce(created_by, ''), created_at, updated_at
+		   FROM roles ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.RoleDef
+	for rows.Next() {
+		var r models.RoleDef
+		if err := rows.Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.System, &r.Locked, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	grants, err := p.allGrants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Grants = grants[out[i].ID]
+	}
+	return out, nil
+}
+
+func (p *Postgres) allGrants(ctx context.Context) (map[string][]models.Grant, error) {
+	rows, err := p.pool.Query(ctx, `SELECT role_id, module, action, scope FROM role_grants ORDER BY module, action`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]models.Grant{}
+	for rows.Next() {
+		var id string
+		var g models.Grant
+		if err := rows.Scan(&id, &g.Module, &g.Action, &g.Scope); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], g)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) GetRole(ctx context.Context, id string) (*models.RoleDef, error) {
+	var r models.RoleDef
+	err := p.pool.QueryRow(ctx,
+		`SELECT id, coalesce(tenant_id, ''), name, description, system, locked, coalesce(created_by, ''), created_at, updated_at
+		   FROM roles WHERE id=$1`, id).
+		Scan(&r.ID, &r.TenantID, &r.Name, &r.Description, &r.System, &r.Locked, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := p.pool.Query(ctx, `SELECT module, action, scope FROM role_grants WHERE role_id=$1 ORDER BY module, action`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g models.Grant
+		if err := rows.Scan(&g.Module, &g.Action, &g.Scope); err != nil {
+			return nil, err
+		}
+		r.Grants = append(r.Grants, g)
+	}
+	return &r, rows.Err()
+}
+
+func (p *Postgres) CreateRole(ctx context.Context, r *models.RoleDef) (*models.RoleDef, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	var id string
+	if r.ID != "" {
+		err = tx.QueryRow(ctx,
+			`INSERT INTO roles (id, tenant_id, name, description, system, locked, created_by)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+			r.ID, nullable(r.TenantID), r.Name, r.Description, r.System, r.Locked, nullable(r.CreatedBy)).Scan(&id)
+	} else {
+		err = tx.QueryRow(ctx,
+			`INSERT INTO roles (tenant_id, name, description, system, locked, created_by)
+			 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+			nullable(r.TenantID), r.Name, r.Description, r.System, r.Locked, nullable(r.CreatedBy)).Scan(&id)
+	}
+	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrConflict
+		}
+		return nil, err
+	}
+	if err := replaceGrants(ctx, tx, id, r.Grants); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return p.GetRole(ctx, id)
+}
+
+func (p *Postgres) UpdateRole(ctx context.Context, r *models.RoleDef) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx,
+		`UPDATE roles SET name=$2, description=$3, system=$4, locked=$5, updated_at=now() WHERE id=$1`,
+		r.ID, r.Name, r.Description, r.System, r.Locked)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrConflict
+		}
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("no role %s", r.ID)
+	}
+	if err := replaceGrants(ctx, tx, r.ID, r.Grants); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func replaceGrants(ctx context.Context, tx pgx.Tx, roleID string, gs []models.Grant) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM role_grants WHERE role_id=$1`, roleID); err != nil {
+		return err
+	}
+	// One round trip for all grants (matters on a remote database).
+	b := &pgx.Batch{}
+	for _, g := range gs {
+		b.Queue(`INSERT INTO role_grants (role_id, module, action, scope) VALUES ($1, $2, $3, $4)`,
+			roleID, g.Module, g.Action, g.Scope)
+	}
+	return tx.SendBatch(ctx, b).Close()
+}
+
+func (p *Postgres) DeleteRole(ctx context.Context, id string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM roles WHERE id=$1`, id)
+	return err
+}
+
+// ---- Companies ---------------------------------------------------------------
+
+func (p *Postgres) ListTenants(ctx context.Context) ([]models.Tenant, error) {
+	rows, err := p.pool.Query(ctx, `SELECT id, name, slug FROM tenants ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Tenant
+	for rows.Next() {
+		var t models.Tenant
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (p *Postgres) GetTenant(ctx context.Context, id string) (*models.Tenant, error) {
+	var t models.Tenant
+	err := p.pool.QueryRow(ctx, `SELECT id, name, slug FROM tenants WHERE id=$1`, id).Scan(&t.ID, &t.Name, &t.Slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &t, err
+}
+
+func (p *Postgres) CreateTenant(ctx context.Context, t *models.Tenant) (*models.Tenant, error) {
+	_, err := p.pool.Exec(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)`, t.ID, t.Name, t.Slug)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrConflict
+		}
+		return nil, err
+	}
+	cp := *t
+	return &cp, nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505"
 }
 
 func (p *Postgres) CreateAudit(ctx context.Context, e models.AuditEntry) error {
@@ -183,7 +576,7 @@ func (p *Postgres) UpdateJobCard(ctx context.Context, j *models.JobCard) error {
 
 func (p *Postgres) ListDocuments(ctx context.Context, tenantID string) ([]models.Document, error) {
 	rows, err := p.pool.Query(ctx,
-		`SELECT doc FROM documents WHERE tenant_id='lgh' OR tenant_id=$1 ORDER BY title`, tenantID)
+		`SELECT doc FROM documents WHERE $1='' OR tenant_id='lgh' OR tenant_id=$1 ORDER BY title`, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +621,7 @@ func (p *Postgres) UpsertDocument(ctx context.Context, d *models.Document) error
 
 func (p *Postgres) ListAnnouncements(ctx context.Context, tenantID string) ([]models.Announcement, error) {
 	rows, err := p.pool.Query(ctx,
-		`SELECT doc FROM announcements WHERE tenant_id='lgh' OR tenant_id=$1 ORDER BY created_at DESC`, tenantID)
+		`SELECT doc FROM announcements WHERE $1='' OR tenant_id='lgh' OR tenant_id=$1 ORDER BY created_at DESC`, tenantID)
 	if err != nil {
 		return nil, err
 	}

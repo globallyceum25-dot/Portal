@@ -30,7 +30,7 @@ window.LC_SUPABASE_KEY = 'sb_publishable_lgrEgSrErqPgUn70a5eC2A__uUa5EPx';
      window.LCAuth          — small auth helper used by the login page
      window.LCSupabaseReady — Promise<client|null>, resolves when ready
    A null resolution means the CDN was unreachable; the app then falls
-   back to the Go backend / offline demo login, so nothing breaks. */
+   back to the Go backend login, so nothing breaks. */
 window.LCSupabaseReady = (function () {
   return new Promise(function (resolve) {
     function init() {
@@ -63,7 +63,7 @@ window.LCSupabaseReady = (function () {
     s.async = true;
     s.onload = init;
     s.onerror = function () {
-      console.warn('[LC] Supabase CDN unreachable — falling back to backend/demo auth.');
+      console.warn('[LC] Supabase CDN unreachable — falling back to backend auth.');
       resolve(null);
     };
     document.head.appendChild(s);

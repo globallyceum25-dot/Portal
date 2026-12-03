@@ -47,22 +47,12 @@ func (s *Syncer) Sync(ctx context.Context) (int, error) {
 	return len(docs), nil
 }
 
-// SeedSource is the built-in demo catalog, always available so the Knowledge
-// Center works without OneDrive credentials.
-type SeedSource struct{}
+// EmptySource is used until a real document source (the Microsoft Graph /
+// OneDrive adapter) is configured: the Knowledge Center starts empty and only
+// shows documents that come from a real source. There is no built-in sample
+// catalog.
+type EmptySource struct{}
 
-func (SeedSource) Name() string { return "seed" }
+func (EmptySource) Name() string { return "none" }
 
-func (SeedSource) Fetch(_ context.Context) ([]models.Document, error) {
-	soon := time.Now().Add(21 * 24 * time.Hour) // expiring within ~3 weeks
-	past := time.Now().Add(-2 * 24 * time.Hour)  // already expired
-	return []models.Document{
-		{ID: "doc-it-security", TenantID: "lgh", Title: "IT Security Policy", DocType: "Policy", Company: "LGH Group", Tags: []string{"security", "compliance"}, Version: "3.1", URL: "#", Source: "seed",
-			Versions: []models.DocVersion{{Version: "3.1", At: time.Now().Add(-30 * 24 * time.Hour), Note: "Added MFA section"}, {Version: "3.0", At: time.Now().Add(-200 * 24 * time.Hour)}}},
-		{ID: "doc-leave-sop", TenantID: "lgh", Title: "Leave Request SOP", DocType: "SOP", Company: "Human Resources", Tags: []string{"hr", "leave"}, Version: "2.0", URL: "#", Source: "seed"},
-		{ID: "doc-vehicle-form", TenantID: "lgh", Title: "Company Vehicle Booking Form", DocType: "Form", Company: "Facility", Tags: []string{"facility", "transport"}, Version: "1.4", URL: "#", Source: "seed"},
-		{ID: "doc-onboarding", TenantID: "lgh", Title: "New Employee Onboarding Memo", DocType: "Memo", Company: "Human Resources", Tags: []string{"hr", "onboarding"}, Version: "1.0", URL: "#", Source: "seed", ExpiresAt: &soon},
-		{ID: "doc-brand-kit", TenantID: "lgh", Title: "Brand Guidelines Template", DocType: "Template", Company: "Marketing", Tags: []string{"brand", "design"}, Version: "5.2", URL: "#", Source: "seed"},
-		{ID: "doc-pdpa-notice", TenantID: "lgh", Title: "PDPA Data Handling Policy", DocType: "Policy", Company: "LGH Group", Tags: []string{"pdpa", "privacy", "compliance"}, Version: "1.1", URL: "#", Source: "seed", ExpiresAt: &past},
-	}, nil
-}
+func (EmptySource) Fetch(_ context.Context) ([]models.Document, error) { return nil, nil }

@@ -1,4 +1,4 @@
-.PHONY: run build tidy test migrate
+.PHONY: run build tidy test migrate migrate-status
 
 # Run the API (in-memory store unless DATABASE_URL is set).
 run:
@@ -13,7 +13,13 @@ tidy:
 test:
 	go test ./...
 
-# Apply the schema. Requires psql and DATABASE_URL, e.g.:
-#   make migrate DATABASE_URL=postgres://lyceum:lyceum@localhost:5432/lyceum_connect?sslmode=disable
+# Apply pending migrations (embedded in the binary; tracked in
+# schema_migrations). Uses DATABASE_URL and, for a shared database such as the
+# Portal's Supabase project, DB_SCHEMA=lyceum_api. No psql needed.
+#   make migrate                 apply
+#   make migrate-status          list applied / pending
 migrate:
-	psql "$(DATABASE_URL)" -f db/migrations/0001_init.sql
+	go run ./cmd/migrate
+
+migrate-status:
+	go run ./cmd/migrate -status
