@@ -1,0 +1,137 @@
+# Release: runs after every push to main (a merged pull request).
+#
+#  1. migrations  Only when the push changed database migrations. Waits for an
+#                 approval on the protected "production" environment, then
+#                 applies them to Supabase: the backend schema (lyceum_api) and
+#                 the live portal's public tables.
+#  2. smoke       Waits for Cloudflare Workers Builds to deploy this commit,
+#                 then checks portal.lgh.lk serves it (and the API, once the
+#                 backend is deployed there).
+#
+# The site itself is deployed by Cloudflare Workers Builds, not by this
+# workflow. Migrations must be backward compatible ("expand first"): the new
+# site can go live before the approval is given.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      migrate:
+        description: Apply pending database migrations (after approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://portal.lgh.lk
+
+jobs:
+  plan:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      migrations: ${{ steps.diff.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.migrate }}
+        run: |
+          if [ "$MANUAL" = "true" ]; then echo "migrations=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE="$(git rev-parse HEAD~1)"; fi
+          changed="$(git diff --name-only "$BEFORE" HEAD -- backend/db/migrations supabase/migrations)"
+          echo "Changed migrations:"; echo "${changed:-  (none)}"
+          echo "migrations=$([ -n "$changed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  migrations:
+    name: Database migrations (needs approval)
+    needs: plan
+    if: needs.plan.outputs.migrations == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the database secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the Supabase session-pooler URL as the DATABASE_URL secret of the 'production' environment (see docs/CI_CD.md)."
+            exit 1
+          fi
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Backend schema (lyceum_api)
+        working-directory: backend
+        env:
+          DB_SCHEMA: lyceum_api
+        run: |
+          go run ./cmd/migrate -status
+          go run ./cmd/migrate
+      - name: Live portal tables (public)
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          scripts/ci/apply-supabase-migrations.sh
+
+  smoke:
+    name: Production smoke test
+    needs: [plan, migrations]
+    if: always() && needs.plan.result == 'success' && needs.migrations.result != 'failure' && needs.migrations.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for Cloudflare to deploy this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 60); do
+            state="$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+              --jq '[.check_runs[] | select(.name | startswith("Workers Builds")) | (.status + "/" + (.conclusion // ""))] | first // "missing"')"
+            echo "Workers Builds: $state"
+            case "$state" in
+              completed/success) exit 0 ;;
+              completed/*) echo "::error::Cloudflare's build for this commit did not succeed ($state)"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::Cloudflare's build didn't finish within 20 minutes"; exit 1
+      - name: Site serves this release
+        run: |
+          want="$(grep -m1 -o "lc-pwa-v[0-9]*" sw.js)"
+          for i in $(seq 1 18); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/login.html")"
+            got="$(curl -fsS -H 'Cache-Control: no-cache' "$SITE_URL/sw.js?ci=${{ github.run_id }}-$i" | grep -m1 -o "lc-pwa-v[0-9]*" || true)"
+            echo "login.html → $code, sw.js → ${got:-?} (want $want)"
+            [ "$code" = 200 ] && [ "$got" = "$want" ] && exit 0
+            sleep 10
+          done
+          echo "::error::$SITE_URL isn't serving this release's sw.js ($want)"; exit 1
+      - name: Backend API
+        run: |
+          code="$(curl -s -o api.json -w '%{http_code}' "$SITE_URL/api/healthz")"
+          echo "GET /api/healthz → $code: $(cat api.json)"
+          case "$code" in
+            200)
+              jq -e '.status == "ok" and .store_healthy == true and .dev_auth == false' api.json >/dev/null \
+                || { echo "::error::API is up but unhealthy, or password-less sign-in is on"; exit 1; } ;;
+            404|503)
+              echo "::warning::The backend API isn't deployed on $SITE_URL yet; admin features stay hidden there." ;;
+            *)
+              echo "::error::Unexpected API response $code"; exit 1 ;;
+          esac

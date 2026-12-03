@@ -14,3 +14,8 @@ supabase/.temp/
 supabase/.branches/
 .env
 .env.local
+# Local Worker secrets and tooling output (never commit)
+.dev.vars
+.wrangler/
+test-results/
+playwright-report/
