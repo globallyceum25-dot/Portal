@@ -19,12 +19,16 @@ func main() {
 
 	var s store.Store
 	if cfg.DatabaseURL != "" {
-		pg, err := store.NewPostgres(context.Background(), cfg.DatabaseURL)
+		pg, err := store.NewPostgres(context.Background(), cfg.DatabaseURL, cfg.DBSchema)
 		if err != nil {
 			log.Fatalf("postgres: %v", err)
 		}
 		s = pg
-		log.Printf("store: postgres")
+		if cfg.DBSchema != "" {
+			log.Printf("store: postgres (schema %s)", cfg.DBSchema)
+		} else {
+			log.Printf("store: postgres")
+		}
 	} else {
 		s = store.NewMemory()
 		log.Printf("store: in-memory (set DATABASE_URL for Postgres)")

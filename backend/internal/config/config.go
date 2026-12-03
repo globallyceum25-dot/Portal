@@ -10,8 +10,11 @@ import (
 )
 
 type Config struct {
-	Port          string
-	DatabaseURL   string // empty => in-memory dev store (no Postgres required)
+	Port        string
+	DatabaseURL string // empty => in-memory dev store (no Postgres required)
+	// DBSchema is the Postgres schema for the backend's tables. Set it when the
+	// database is shared (e.g. the Portal's Supabase project): "lyceum_api".
+	DBSchema      string
 	JWTSecret     string
 	JWTTTLMinutes int
 	DevAuth       bool // enables /api/auth/dev-login for local development
@@ -75,6 +78,7 @@ func Load() Config {
 	return Config{
 		Port:                 getenv("PORT", "8090"),
 		DatabaseURL:          getenv("DATABASE_URL", ""),
+		DBSchema:             getenv("DB_SCHEMA", ""),
 		JWTSecret:            getenv("JWT_SECRET", "dev-insecure-change-me"),
 		JWTTTLMinutes:        getenvInt("JWT_TTL_MINUTES", 60),
 		DevAuth:              getenvBool("DEV_AUTH", false),

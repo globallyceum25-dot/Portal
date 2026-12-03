@@ -173,6 +173,7 @@ email") before setting `SUPABASE_URL` in production.
 
 | Variable | Purpose |
 |---|---|
+| `DATABASE_URL`, `DB_SCHEMA` | Postgres connection, and the schema that holds the backend's tables (`lyceum_api` when sharing the Portal's Supabase database). |
 | `SUPABASE_URL` | Turns on `/auth/supabase`. Tokens are verified against `<url>/auth/v1/.well-known/jwks.json`; no secret is needed. |
 | `BOOTSTRAP_SUPER_ADMINS` | Comma-separated emails for the first Super Admin. |
 | `DEV_AUTH` | Turns on the dev login and relaxed localhost CORS. Default `false`. |

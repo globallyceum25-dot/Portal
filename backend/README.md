@@ -19,7 +19,24 @@ make run                  # or: go run ./cmd/server
 ```
 
 Starts on `:8090` with the in-memory store. Set `DATABASE_URL` to switch to
-Postgres, then `make migrate DATABASE_URL=...` to apply the schema.
+Postgres, then `make migrate` to apply the schema (no `psql` needed).
+
+### Using the Portal's Supabase database
+The backend can store its data in the same Supabase project as the portal,
+in its own schema, so the live portal's tables (`public.*`) are never touched:
+
+1. **Copy the connection string.** In Supabase, open the Portal project and go
+   to **Connect**, then **Session pooler**. Copy the URI and put the database
+   password in it. Use the session pooler, not the transaction pooler: the
+   backend sets `search_path` per connection.
+2. **Fill in `backend/.env`.** Set `DATABASE_URL=<that URI>` and
+   `DB_SCHEMA=lyceum_api`.
+3. **Apply the schema.** Run `make migrate-status` to see what will run, then
+   `make migrate`. This creates the `lyceum_api` schema and its tables.
+4. **Restart the backend.** Its log shows `store: postgres (schema lyceum_api)`.
+
+Don't add `lyceum_api` to Supabase's "Exposed schemas": the backend is its
+only client, and Supabase's public API roles have no access to it.
 
 ## Try the spine
 

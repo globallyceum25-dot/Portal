@@ -118,6 +118,7 @@ func (s *Service) CreateRole(ctx context.Context, p rbac.Principal, in RoleInput
 		return nil, err
 	}
 	draft.Grants = grants
+	s.roles.clear()
 	r, err := s.store.CreateRole(ctx, &draft)
 	if err == store.ErrConflict {
 		return nil, errf(409, "a role called %q already exists", name)
@@ -157,6 +158,7 @@ func (s *Service) UpdateRole(ctx context.Context, p rbac.Principal, id string, i
 	}
 	r.Description = clip(in.Description, 300)
 	r.Grants = grants
+	s.roles.clear()
 	if err := s.store.UpdateRole(ctx, r); err == store.ErrConflict {
 		return nil, errf(409, "a role called %q already exists", r.Name)
 	} else if err != nil {
@@ -190,6 +192,7 @@ func (s *Service) DeleteRole(ctx context.Context, p rbac.Principal, id string) e
 	if len(holders) > 0 {
 		return errf(409, "%d account(s) still hold this role; reassign them first", len(holders))
 	}
+	s.roles.clear()
 	if err := s.store.DeleteRole(ctx, r.ID); err != nil {
 		return err
 	}

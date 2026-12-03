@@ -94,8 +94,9 @@ ON CONFLICT (id) DO NOTHING;
 -- existing account back to 'pending' so an administrator confirms it. The first
 -- Super Admin comes from BOOTSTRAP_SUPER_ADMINS (see backend README).
 DO $$ BEGIN
+  -- current_schema(): Supabase also has auth.users, which has a "role" column.
   IF EXISTS (SELECT 1 FROM information_schema.columns
-              WHERE table_name = 'users' AND column_name = 'role') THEN
+              WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'role') THEN
     INSERT INTO user_roles (user_id, role_id)
       SELECT id, role FROM users
        WHERE role IN (SELECT id FROM roles)

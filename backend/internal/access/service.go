@@ -43,6 +43,7 @@ type Service struct {
 	store     store.Store
 	bootstrap map[string]bool // emails that may become the first Super Admin
 	now       func() time.Time
+	roles     *roleCache
 }
 
 // New builds the service. bootstrapEmails seeds the first Group Super Admin:
@@ -55,13 +56,14 @@ func New(s store.Store, bootstrapEmails []string) *Service {
 			b[e] = true
 		}
 	}
-	return &Service{store: s, bootstrap: b, now: func() time.Time { return time.Now().UTC() }}
+	return &Service{store: s, bootstrap: b, now: func() time.Time { return time.Now().UTC() }, roles: newRoleCache(30 * time.Second)}
 }
 
 // EnsureSystemRoles creates any missing built-in role and keeps the locked
 // Super Admin role complete. Permissions an administrator changed on other
 // built-in roles are kept.
 func (s *Service) EnsureSystemRoles(ctx context.Context) error {
+	defer s.roles.clear()
 	for _, def := range rbac.SystemRoles() {
 		cur, err := s.store.GetRole(ctx, def.ID)
 		if err != nil {
@@ -82,7 +84,7 @@ func (s *Service) EnsureSystemRoles(ctx context.Context) error {
 		if cur.Description == "" {
 			cur.Description, changed = def.Description, true
 		}
-		if def.Locked || len(cur.Grants) == 0 {
+		if (def.Locked && !sameGrants(cur.Grants, def.Grants)) || len(cur.Grants) == 0 {
 			cur.Grants, changed = def.Grants, true
 		}
 		if changed {
@@ -92,6 +94,20 @@ func (s *Service) EnsureSystemRoles(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func sameGrants(a, b []models.Grant) bool {
+	na, _ := rbac.NormalizeGrants(a)
+	nb, _ := rbac.NormalizeGrants(b)
+	if len(na) != len(nb) {
+		return false
+	}
+	for i := range na {
+		if na[i] != nb[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Principal loads an account and resolves its effective permissions from its
@@ -128,7 +144,7 @@ func (s *Service) PrincipalByEmail(ctx context.Context, email string) (rbac.Prin
 func (s *Service) rolesOf(ctx context.Context, u models.User) ([]models.RoleDef, error) {
 	var out []models.RoleDef
 	for _, id := range u.RoleIDs {
-		r, err := s.store.GetRole(ctx, id)
+		r, err := s.role(ctx, id)
 		if err != nil {
 			return nil, err
 		}

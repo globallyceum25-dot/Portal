@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,9 +21,27 @@ import (
 // carries tenant_id for row-level isolation (spec §10 multi-tenancy).
 type Postgres struct{ pool *pgxpool.Pool }
 
-// NewPostgres opens a pooled connection and verifies connectivity.
-func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+// NewPostgres opens a pooled connection and verifies connectivity. schema,
+// when set, is the Postgres schema the backend's tables live in (e.g.
+// "lyceum_api" inside a shared Supabase database); every connection gets
+// search_path = schema, extensions, public so unqualified table names resolve
+// there and pgcrypto (Supabase keeps it in "extensions") still works.
+func NewPostgres(ctx context.Context, dsn, schema string) (*Postgres, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	if schema != "" {
+		path, err := SearchPath(schema)
+		if err != nil {
+			return nil, err
+		}
+		cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			_, err := c.Exec(ctx, "SET search_path TO "+path)
+			return err
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -32,6 +51,17 @@ func NewPostgres(ctx context.Context, dsn string) (*Postgres, error) {
 	}
 	return &Postgres{pool: pool}, nil
 }
+
+// SearchPath validates a schema name and returns the quoted search_path value
+// for it: the schema first, then Supabase's "extensions", then "public".
+func SearchPath(schema string) (string, error) {
+	if !validSchema.MatchString(schema) {
+		return "", fmt.Errorf("invalid DB_SCHEMA %q (use lowercase letters, digits and _)", schema)
+	}
+	return `"` + schema + `", extensions, public`, nil
+}
+
+var validSchema = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 func (p *Postgres) Kind() string                   { return "postgres" }
 func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
@@ -146,15 +176,13 @@ func replaceUserRoles(ctx context.Context, tx pgx.Tx, userID string, roleIDs []s
 	if _, err := tx.Exec(ctx, `DELETE FROM user_roles WHERE user_id=$1 AND NOT (role_id = ANY($2))`, userID, roleIDs); err != nil {
 		return err
 	}
+	b := &pgx.Batch{}
 	for i, r := range roleIDs {
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO user_roles (user_id, role_id, position, granted_by) VALUES ($1, $2, $3, $4)
+		b.Queue(`INSERT INTO user_roles (user_id, role_id, position, granted_by) VALUES ($1, $2, $3, $4)
 			 ON CONFLICT (user_id, role_id) DO UPDATE SET position = EXCLUDED.position`,
-			userID, r, i, nullable(by)); err != nil {
-			return err
-		}
+			userID, r, i, nullable(by))
 	}
-	return nil
+	return tx.SendBatch(ctx, b).Close()
 }
 
 func (p *Postgres) DeleteUser(ctx context.Context, id string) error {
@@ -365,14 +393,13 @@ func replaceGrants(ctx context.Context, tx pgx.Tx, roleID string, gs []models.Gr
 	if _, err := tx.Exec(ctx, `DELETE FROM role_grants WHERE role_id=$1`, roleID); err != nil {
 		return err
 	}
+	// One round trip for all grants (matters on a remote database).
+	b := &pgx.Batch{}
 	for _, g := range gs {
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO role_grants (role_id, module, action, scope) VALUES ($1, $2, $3, $4)`,
-			roleID, g.Module, g.Action, g.Scope); err != nil {
-			return err
-		}
+		b.Queue(`INSERT INTO role_grants (role_id, module, action, scope) VALUES ($1, $2, $3, $4)`,
+			roleID, g.Module, g.Action, g.Scope)
 	}
-	return nil
+	return tx.SendBatch(ctx, b).Close()
 }
 
 func (p *Postgres) DeleteRole(ctx context.Context, id string) error {
