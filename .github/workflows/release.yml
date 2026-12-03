@@ -41,7 +41,7 @@ jobs:
     outputs:
       migrations: ${{ steps.diff.outputs.migrations }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: diff
@@ -65,14 +65,14 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the database secret is set
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::Add the Supabase session-pooler URL as the DATABASE_URL secret of the 'production' environment (see docs/CI_CD.md)."
             exit 1
           fi
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           # Latest 1.26 patch release (security fixes). go.mod only states the
           # minimum language version, so it mustn't pick the toolchain.
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Wait for Cloudflare to deploy this commit
         env:
           GH_TOKEN: ${{ github.token }}
