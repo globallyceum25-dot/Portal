@@ -358,6 +358,10 @@
   }
 
   // ---- categories --------------------------------------------------------------------
+  function refInput(v, label) {
+    return '<input class="form-control" data-k="ref_prefix" aria-label="' + esc(label) + '" maxlength="5" placeholder="e.g. HR" ' +
+      'autocapitalize="characters" spellcheck="false" style="width:84px;text-transform:uppercase;font-family:ui-monospace,monospace" value="' + esc(v || '') + '">';
+  }
   function categoriesDialog() {
     var d = document.createElement('div');
     d.className = 'ac-modal-overlay';
@@ -365,12 +369,13 @@
     function draw() {
       d.innerHTML = '<div class="ac-modal wide" role="dialog" aria-modal="true" aria-label="Categories"><header><h2>Categories</h2>' +
         '<button class="x" type="button" aria-label="Close">×</button></header><div class="body">' +
-        '<p class="ac-muted" style="margin-bottom:10px">Categories group services on the catalog page. A category can only be deleted when no service uses it.</p>' +
-        '<div class="ac-table-wrap"><table class="ac-table"><thead><tr><th>Icon</th><th>Name</th><th>Description</th><th>Colour</th><th>Order</th><th></th></tr></thead><tbody>' +
+        '<p class="ac-muted" style="margin-bottom:10px">Categories group services on the catalog page. A category can only be deleted when no service uses it. Its <b>reference code</b> starts every request number, e.g. <code>HR-2026-000045</code>: 2–5 letters, unique, numbered from 1 each year. Changing it only affects new requests; services in a category without a code get <code>REQ-…</code>.</p>' +
+        '<div class="ac-table-wrap"><table class="ac-table"><thead><tr><th>Icon</th><th>Name</th><th>Ref. code</th><th>Description</th><th>Colour</th><th>Order</th><th></th></tr></thead><tbody>' +
         groupCats.map(function (c, i) {
           var used = S.services.filter(function (s) { return s.category === c.id; }).length;
           return '<tr data-i="' + i + '"><td><input class="form-control" data-k="icon" aria-label="Icon" style="width:56px" value="' + esc(c.icon) + '"></td>' +
             '<td><input class="form-control" data-k="name" aria-label="Name" value="' + esc(c.name) + '"><div class="ac-muted">' + esc(c.id) + ' · ' + used + ' service(s)</div></td>' +
+            '<td>' + refInput(c.ref_prefix, 'Reference code for ' + c.name) + '</td>' +
             '<td><input class="form-control" data-k="description" aria-label="Description" value="' + esc(c.description) + '"></td>' +
             '<td><input type="color" data-k="color" aria-label="Colour" value="' + esc(/^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : '#4F6EF7') + '"></td>' +
             '<td><input class="form-control" type="number" data-k="sort" aria-label="Order" style="width:76px" value="' + esc(c.sort || 0) + '"></td>' +
@@ -379,6 +384,7 @@
         }).join('') +
         '<tr data-i="new"><td><input class="form-control" data-k="icon" aria-label="New category icon" style="width:56px" placeholder="📁"></td>' +
         '<td><input class="form-control" data-k="name" aria-label="New category name" placeholder="New category"></td>' +
+        '<td>' + refInput('', 'New category reference code') + '</td>' +
         '<td><input class="form-control" data-k="description" aria-label="New category description" placeholder="What belongs here"></td>' +
         '<td><input type="color" data-k="color" aria-label="New category colour" value="#4F6EF7"></td>' +
         '<td><input class="form-control" type="number" data-k="sort" aria-label="New category order" style="width:76px" value="' + ((groupCats.length + 1) * 10) + '"></td>' +
@@ -390,12 +396,14 @@
         function read() {
           var c = i === 'new' ? { tenant_id: 'lgh' } : clone(groupCats[+i]);
           tr.querySelectorAll('[data-k]').forEach(function (inp) { c[inp.getAttribute('data-k')] = inp.getAttribute('data-k') === 'sort' ? Number(inp.value || 0) : inp.value.trim(); });
+          c.ref_prefix = (c.ref_prefix || '').toUpperCase();
           return c;
         }
         var sv = tr.querySelector('[data-save]');
         if (sv) sv.onclick = function () {
           var c = read();
           if (!c.name) { toast('Not saved', 'A category needs a name.', 'error'); return; }
+          if (c.ref_prefix && !/^[A-Z]{2,5}$/.test(c.ref_prefix)) { toast('Not saved', 'The reference code must be 2–5 letters, e.g. HR.', 'error'); return; }
           var p = i === 'new' ? send('POST', '/api/admin/catalog/categories', c) : send('PUT', '/api/admin/catalog/categories/' + encodeURIComponent(c.id), c);
           p.then(function (saved) {
             if (i === 'new') groupCats.push(saved); else groupCats[+i] = saved;

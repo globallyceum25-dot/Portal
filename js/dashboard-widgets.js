@@ -362,8 +362,8 @@
       var ref = null;
       if (window.LCData && await LCData.live()) {
         var now = new Date(), who = window.LCIdentity || {};
+        // No id: the database issues the reference (e.g. FM-2026-000012).
         var row = {
-          id: 'REQ-' + now.getFullYear() + '-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase(),
           service: title, cat: svc === 'letter' ? 'HR' : 'FM', priority: 'medium', status: 'open',
           created: now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), sla: fields.date || 'Flexible',
           sla_overdue: false, assigned_to: 'Unassigned', requestor: who.name || null, requestor_dept: who.dept || null, sla_pct: 0, comments: [],
@@ -371,7 +371,7 @@
         };
         var res = await LCData.insert('requests', row);
         if (res.error) throw new Error(res.error.message);
-        ref = (res.data && res.data.id) || row.id;
+        ref = (res.data && res.data.id) || 'issued';
       }
       if (!ref) { if (window.showToast) showToast('Not submitted', 'Sign in to make a booking.', 'error'); return; }
       closeBooking();

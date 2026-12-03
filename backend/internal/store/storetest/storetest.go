@@ -38,7 +38,7 @@ func New(t *testing.T) store.Store {
 		}
 	}
 	for _, q := range []string{
-		`TRUNCATE user_roles, users, audit_log, job_cards, tasks, meetings, announcements, documents, bot_conversation_log, uploads, attachment_blobs, service_forms, catalog_categories CASCADE`,
+		`TRUNCATE user_roles, users, audit_log, job_cards, tasks, meetings, announcements, documents, bot_conversation_log, uploads, attachment_blobs, service_forms, catalog_categories, ref_counters CASCADE`,
 		`DELETE FROM services`,
 		`DELETE FROM roles WHERE NOT system`,
 		`DELETE FROM tenants WHERE id <> 'lgh'`,

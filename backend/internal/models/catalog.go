@@ -22,6 +22,9 @@ type Category struct {
 	Icon        string `json:"icon"`  // emoji or short icon name
 	Color       string `json:"color"` // hex, for the catalog card
 	Sort        int    `json:"sort"`
+	// RefPrefix starts the reference number of every request in this
+	// category: HR-2026-000045. 2–5 capital letters, unique.
+	RefPrefix string `json:"ref_prefix,omitempty"`
 	// Hidden takes the category — and every service in it — out of the
 	// catalog for everyone; HiddenFor does so for particular companies (a
 	// company hiding a group-wide category). Services keep their own setting.

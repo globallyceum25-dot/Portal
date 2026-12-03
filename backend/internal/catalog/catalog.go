@@ -145,6 +145,27 @@ func (c *Service) category(ctx context.Context, id string) (*models.Category, er
 	return nil, nil
 }
 
+// FallbackRefPrefix is used for services whose category has no code.
+const FallbackRefPrefix = "REQ"
+
+var refPrefixRe = regexp.MustCompile(`^[A-Z]{2,5}$`)
+
+// RefPrefix is the reference-number prefix for a service: its category's
+// code, or REQ.
+func (c *Service) RefPrefix(ctx context.Context, s models.Service) string {
+	cat, err := c.category(ctx, s.Category)
+	if err != nil || cat == nil || !refPrefixRe.MatchString(cat.RefPrefix) {
+		return FallbackRefPrefix
+	}
+	return cat.RefPrefix
+}
+
+// FormatRef renders a reference: PREFIX-YEAR-NNNNNN (never truncated; numbers
+// past 999999 simply get longer).
+func FormatRef(prefix string, year int, n int64) string {
+	return fmt.Sprintf("%s-%d-%06d", prefix, year, n)
+}
+
 // Listing is the catalog as a requester sees it.
 type Listing struct {
 	Categories []models.Category `json:"categories"`
@@ -865,6 +886,28 @@ func (c *Service) SaveCategory(ctx context.Context, p rbac.Principal, cat models
 	probe := models.Service{TenantID: cat.TenantID}
 	if !canManage(p, rbac.ActionUpdate, probe) {
 		return nil, errf(403, "you can't change these categories")
+	}
+	// Reference code: 2–5 capital letters, unique across categories. Changing
+	// it only affects requests made afterwards.
+	cat.RefPrefix = strings.ToUpper(strings.TrimSpace(cat.RefPrefix))
+	if cat.RefPrefix != "" {
+		if !refPrefixRe.MatchString(cat.RefPrefix) {
+			return nil, &Error{Code: 400, Msg: "reference code must be 2–5 letters, e.g. HR",
+				Fields: forms.Errors{{Field: "ref_prefix", Message: "use 2–5 letters, e.g. HR"}}}
+		}
+		if cat.RefPrefix == FallbackRefPrefix {
+			return nil, errf(400, "REQ is reserved for services without a category code")
+		}
+		all, err := c.store.ListCategories(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, other := range all {
+			if other.ID != cat.ID && other.RefPrefix == cat.RefPrefix {
+				return nil, &Error{Code: 409, Msg: fmt.Sprintf("the code %s is already used by %s", cat.RefPrefix, other.Name),
+					Fields: forms.Errors{{Field: "ref_prefix", Message: "already used by " + other.Name}}}
+			}
+		}
 	}
 	// Visibility only changes through SetCategoryVisibility.
 	cat.Hidden, cat.HiddenFor = false, nil

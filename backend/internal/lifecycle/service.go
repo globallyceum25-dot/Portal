@@ -42,10 +42,46 @@ type Service struct {
 	store    store.Store
 	notifier *notify.Notifier
 	catalog  *catalog.Service
+	refZone  *time.Location // decides which year a reference belongs to
 }
 
 func New(s store.Store, n *notify.Notifier) *Service {
-	return &Service{store: s, notifier: n, catalog: catalog.New(s)}
+	zone, err := time.LoadLocation("Asia/Colombo")
+	if err != nil {
+		zone = time.UTC
+	}
+	return &Service{store: s, notifier: n, catalog: catalog.New(s), refZone: zone}
+}
+
+// SetRefTimezone sets the time zone whose calendar year starts a new
+// reference-number sequence (default Asia/Colombo).
+func (s *Service) SetRefTimezone(loc *time.Location) {
+	if loc != nil {
+		s.refZone = loc
+	}
+}
+
+// create issues the request's reference number (PREFIX-YEAR-NNNNNN from the
+// per-prefix yearly counter) and stores the job card. A number can only be
+// taken once; if it somehow already exists the next one is used.
+func (s *Service) create(ctx context.Context, jc *models.JobCard, prefix string) (*models.JobCard, error) {
+	year := time.Now().In(s.refZone).Year()
+	for attempt := 0; attempt < 5; attempt++ {
+		n, err := s.store.NextRef(ctx, prefix, year)
+		if err != nil {
+			return nil, errf(500, "could not issue a reference number")
+		}
+		jc.Ref = catalog.FormatRef(prefix, year, n)
+		created, err := s.store.CreateJobCard(ctx, jc)
+		if err == store.ErrConflict {
+			continue
+		}
+		if err != nil {
+			return nil, errf(500, "could not create job card")
+		}
+		return created, nil
+	}
+	return nil, errf(500, "could not issue a unique reference number")
 }
 
 // SubmitInput is the payload from request-form.html.
@@ -148,9 +184,9 @@ func (s *Service) Submit(ctx context.Context, actor rbac.Principal, in SubmitInp
 		jc.Log("system", "", plan.Status, plan.Reason)
 	}
 
-	created, err := s.store.CreateJobCard(ctx, jc)
+	created, err := s.create(ctx, jc, s.catalog.RefPrefix(ctx, *svc))
 	if err != nil {
-		return nil, errf(500, "could not create job card")
+		return nil, err
 	}
 	if err := s.attach(ctx, created, res.FileIDs); err != nil {
 		return nil, err

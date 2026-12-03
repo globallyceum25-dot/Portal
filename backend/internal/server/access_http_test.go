@@ -13,12 +13,14 @@ import (
 	"lyceumconnect/backend/internal/access"
 	"lyceumconnect/backend/internal/catalog"
 	"lyceumconnect/backend/internal/config"
+	"lyceumconnect/backend/internal/store"
 	"lyceumconnect/backend/internal/store/storetest"
 )
 
 type client struct {
 	t *testing.T
 	e *echo.Echo
+	s store.Store
 }
 
 func (c client) do(method, path, token string, body any) (int, map[string]any) {
@@ -64,7 +66,7 @@ func newTestServer(t *testing.T) client {
 	if err := catalog.New(s).EnsureDefaults(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return client{t: t, e: New(cfg, s, acc)}
+	return client{t: t, e: New(cfg, s, acc), s: s}
 }
 
 func TestHTTP_AccountApprovalLifecycle(t *testing.T) {
