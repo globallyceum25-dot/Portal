@@ -118,7 +118,7 @@ jobs:
         run: |
           want="$(grep -m1 -o "lc-pwa-v[0-9]*" sw.js)"
           for i in $(seq 1 18); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/login.html")"
+            code="$(curl -sL -o /dev/null -w '%{http_code}' "$SITE_URL/login.html")"  # follows the /login.html → /login redirect
             got="$(curl -fsS -H 'Cache-Control: no-cache' "$SITE_URL/sw.js?ci=${{ github.run_id }}-$i" | grep -m1 -o "lc-pwa-v[0-9]*" || true)"
             echo "login.html → $code, sw.js → ${got:-?} (want $want)"
             [ "$code" = 200 ] && [ "$got" = "$want" ] && exit 0
