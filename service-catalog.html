@@ -127,6 +127,10 @@
     .sub-req svg { width:13px; height:13px; }
     .sub-service-card:hover .sub-req { opacity:1; transform:none; }
 
+    .sub-chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .sub-chip { display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:700; color:var(--text-secondary); background:var(--bg-tertiary); padding:3px 8px; border-radius:99px; }
+    .sub-chip.appr { color:#B45309; background:rgba(245,158,11,.14); }
+    .sub-chip.link { color:var(--primary); background:var(--primary-50); }
     .sub-empty { grid-column:1/-1; padding:44px; text-align:center; color:var(--text-tertiary); font-size:13.5px; }
 
     /* selection highlight */
@@ -724,6 +728,214 @@
   });
 
   window.addEventListener('hashchange', handleHashRouting);
+</script>
+
+<!-- ========= LIVE CATALOG (backend) =========
+     With a backend session the catalog comes from GET /api/catalog: the
+     categories and services this person may request in their company.
+     Without one (Supabase-only mode) the static list above stays in use. -->
+<script>
+(function () {
+  'use strict';
+  if (!window.LC || !LC.token()) return;
+  // Don't flash the built-in list while the live catalog loads.
+  var gridEl = document.getElementById('categoriesGrid');
+  gridEl.style.visibility = 'hidden';
+  function reveal() { gridEl.style.visibility = ''; }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function rgba(hex, a) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return 'rgba(79,110,247,' + a + ')';
+    var n = parseInt(m[1], 16);
+    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  // Hours → "4 hours", "2 days", "1.5 days".
+  function duration(h) {
+    h = Number(h) || 0;
+    if (h <= 0) return '';
+    if (h < 24) return h + ' hour' + (h === 1 ? '' : 's');
+    var d = Math.round(h / 24 * 10) / 10;
+    return d + ' day' + (d === 1 ? '' : 's');
+  }
+  function safeLink(u) {
+    u = String(u || '').trim();
+    if (/^(javascript|data|vbscript):/i.test(u)) return '#';
+    return u || '#';
+  }
+  var ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
+  var CLOCK = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+
+  var cats = [], svcs = [], byCat = {}, catById = {};
+
+  function catVars(c) {
+    var col = c.color || '#4F6EF7';
+    return '--category-border-color:' + esc(col) + ';--category-glow-color:' + rgba(col, .28) + ';--card-bg-gradient:' + rgba(col, .10) +
+      ';--icon-bg:' + rgba(col, .10) + ';--icon-color:' + esc(col);
+  }
+
+  function setTabs(active) {
+    document.querySelectorAll('.catalog-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.cat === active); });
+  }
+
+  function renderTabs() {
+    var tabs = document.querySelector('.catalog-tabs');
+    if (!tabs) return;
+    tabs.innerHTML = '<button class="catalog-tab active" data-cat="all" type="button">All Services</button>' +
+      cats.map(function (c) { return '<button class="catalog-tab" type="button" data-cat="' + esc(c.id) + '">' + esc(c.name) + '</button>'; }).join('');
+    tabs.querySelectorAll('.catalog-tab').forEach(function (b) {
+      b.onclick = function () { b.dataset.cat === 'all' ? showCategoriesList() : showSubServices(b.dataset.cat); };
+    });
+  }
+
+  function renderCategories() {
+    var grid = document.getElementById('categoriesGrid');
+    if (!cats.length) {
+      grid.innerHTML = '<div class="sub-empty" style="grid-column:1/-1">No services are available to you yet.</div>';
+      return;
+    }
+    grid.innerHTML = cats.map(function (c, i) {
+      var n = (byCat[c.id] || []).length;
+      return '<div class="service-category-card" data-category="' + esc(c.id) + '" style="--i:' + i + ';' + catVars(c) + '" role="button" tabindex="0">' +
+        '<div class="sc-header"><div class="sc-icon">' + esc(c.icon || '📁') + '</div><span class="sc-count-badge">' + n + ' Service' + (n === 1 ? '' : 's') + '</span></div>' +
+        '<div class="sc-text-wrap"><h3 class="sc-title">' + esc(c.name) + '</h3><p class="sc-desc">' + esc(c.description || '') + '</p></div>' +
+        '<div class="sc-cta">Explore services ' + ARROW + '</div></div>';
+    }).join('');
+    grid.querySelectorAll('.service-category-card').forEach(function (card) {
+      var open = function () { showSubServices(card.dataset.category); };
+      card.onclick = open;
+      card.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    });
+  }
+
+  function card(sv, i, highlight) {
+    var c = catById[sv.category] || {};
+    var col = c.color || '#4F6EF7';
+    var link = sv.kind === 'link';
+    var href = link ? safeLink(sv.link_url) : 'request-form.html?service=' + encodeURIComponent(sv.id);
+    var chips = '';
+    if (!link && sv.response_hours) chips += '<span class="sub-chip">First response ' + esc(duration(sv.response_hours)) + '</span>';
+    if (!link && sv.approval_required) chips += '<span class="sub-chip appr">Approval needed</span>';
+    if (link) chips += '<span class="sub-chip link">Opens ' + esc(/announcement/.test(sv.link_url) ? 'Announcements' : /knowledge/.test(sv.link_url) ? 'Knowledge Center' : 'page') + '</span>';
+    return '<a href="' + esc(href) + '" class="sub-service-card' + (highlight ? ' pulse-highlight' : '') + '" id="sub-service-' + esc(sv.id) + '"' +
+      ' style="--i:' + i + ';--sub-hover-border:' + esc(col) + ';--sub-icon-bg:' + rgba(col, .12) + ';--sub-icon-color:' + esc(col) + '">' +
+      '<div class="sub-service-icon-wrap">' + esc(sv.icon || c.icon || '🔧') + '</div>' +
+      '<div class="sc-text-wrap"><h4 class="sc-title">' + esc(sv.name) + '</h4><p class="sc-desc">' + esc(sv.summary || '') + '</p></div>' +
+      (chips ? '<div class="sub-chips">' + chips + '</div>' : '') +
+      '<div class="sub-bottom">' +
+        (link ? '<span class="sub-service-sla">View</span>' : '<span class="sub-service-sla">' + CLOCK + ' Resolved in ' + esc(duration(sv.sla_hours)) + '</span>') +
+        '<span class="sub-req">' + (link ? 'Open' : 'Request') + ' ' + ARROW + '</span>' +
+      '</div></a>';
+  }
+
+  function showList(list, highlight) {
+    var grid = document.getElementById('subServicesGrid');
+    grid.innerHTML = list.length ? list.map(function (sv, i) { return card(sv, i, sv.id === highlight); }).join('') : '<div class="sub-empty">No services found.</div>';
+    if (highlight) setTimeout(function () {
+      var el = document.getElementById('sub-service-' + highlight);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 300);
+  }
+
+  function showScreen(sub) {
+    document.getElementById('categoriesGrid').style.display = sub ? 'none' : 'grid';
+    document.getElementById('subServicesScreen').style.display = sub ? 'block' : 'none';
+  }
+
+  window.showCategoriesList = function () {
+    showScreen(false);
+    var q = document.getElementById('catalogSearch');
+    if (q) q.value = '';
+    setTabs('all');
+  };
+  window.filterCatalog = function (cat) { cat === 'all' ? showCategoriesList() : showSubServices(cat); };
+  window.showSubServices = function (catId, highlight) {
+    var c = catById[catId];
+    if (!c) { showCategoriesList(); return; }
+    showScreen(true);
+    setTabs(catId);
+    document.getElementById('subCategoryTitle').textContent = c.name;
+    document.getElementById('subCategoryDesc').textContent = c.description || '';
+    var col = c.color || '#4F6EF7';
+    document.getElementById('subCategoryBanner').style.background = 'linear-gradient(135deg, ' + rgba(col, 1).replace(',1)', ',.95)') + ', ' + rgba(col, .65) + ')';
+    showList(byCat[catId] || [], highlight);
+  };
+  window.searchCatalog = function (q) {
+    q = String(q || '').trim().toLowerCase();
+    if (!q) { var a = document.querySelector('.catalog-tab.active'); a && a.dataset.cat !== 'all' ? showSubServices(a.dataset.cat) : showCategoriesList(); return; }
+    var hits = svcs.filter(function (sv) {
+      return [sv.name, sv.summary, (sv.keywords || []).join(' '), (catById[sv.category] || {}).name].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    showScreen(true);
+    document.querySelectorAll('.catalog-tab').forEach(function (b) { b.classList.remove('active'); });
+    document.getElementById('subCategoryTitle').textContent = 'Search results';
+    document.getElementById('subCategoryDesc').textContent = 'Showing ' + hits.length + ' matching service' + (hits.length === 1 ? '' : 's') + ' for “' + q + '”';
+    document.getElementById('subCategoryBanner').style.background = 'var(--primary-gradient)';
+    showList(hits);
+  };
+
+  // Older links (#hr, #it-support, home-page shortcuts like #email).
+  var OLD = { network: 'vpn-access', security: 'sys-access', cctv: 'it-support', telecom: 'it-support', bitrix: 'sys-access', email: 'email-account',
+    printers: 'it-support', cloud: 'software-install', 'email-setup': 'email-account', facility: 'facility', fm: 'facility' };
+  function route() {
+    var h = decodeURIComponent((location.hash || '').slice(1));
+    if (!h) { showCategoriesList(); return; }
+    h = OLD[h] || h;
+    if (catById[h]) { showSubServices(h); return; }
+    var sv = svcs.find(function (x) { return x.id === h; });
+    if (sv) showSubServices(sv.category, sv.id); else showCategoriesList();
+  }
+
+  function count(el, to) {
+    var s = performance.now();
+    (function tick() {
+      var p = Math.min(1, (performance.now() - s) / 700);
+      el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(tick);
+    })();
+  }
+
+  function start(d) {
+    cats = d.categories || [];
+    svcs = d.services || [];
+    byCat = {}; catById = {};
+    cats.forEach(function (c) { catById[c.id] = c; byCat[c.id] = []; });
+    svcs.forEach(function (sv) { (byCat[sv.category] = byCat[sv.category] || []).push(sv); });
+    cats = cats.filter(function (c) { return byCat[c.id].length; });
+    Object.keys(byCat).forEach(function (k) { byCat[k].sort(function (a, b) { return a.name.localeCompare(b.name); }); });
+
+    // The catalog is already the person's own company's: no company filter.
+    var cf = document.querySelector('.company-filter-wrap');
+    if (cf) cf.remove();
+    var stats = document.querySelectorAll('.cat-stats .cat-stat');
+    var requestable = svcs.filter(function (x) { return x.kind !== 'link'; });
+    if (stats[0]) { stats[0].querySelector('b').removeAttribute('data-to'); count(stats[0].querySelector('b'), requestable.length); stats[0].querySelector('span').textContent = 'Services'; }
+    if (stats[1]) { stats[1].querySelector('b').removeAttribute('data-to'); count(stats[1].querySelector('b'), cats.length); }
+    if (stats[2]) {
+      var fastest = requestable.reduce(function (m, x) { return x.sla_hours && (!m || x.sla_hours < m) ? x.sla_hours : m; }, 0);
+      stats[2].querySelector('b').textContent = fastest ? duration(fastest).replace(' hours', 'h').replace(' hour', 'h') : '—';
+      stats[2].querySelector('span').textContent = 'Fastest target';
+    }
+    renderTabs();
+    renderCategories();
+    reveal();
+    window.removeEventListener('hashchange', window.handleHashRouting);
+    window.addEventListener('hashchange', route);
+    route();
+  }
+
+  LC.access().then(function (m) {
+    if (!m) { reveal(); return null; }
+    return LC.get('/api/catalog').then(start);
+  }).catch(function (e) {
+    reveal();
+    console.warn('catalog: using the built-in list', e && e.message);
+  });
+})();
 </script>
 <script src="js/bot.js"></script>
 </body>

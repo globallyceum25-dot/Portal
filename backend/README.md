@@ -74,6 +74,13 @@ internal/
 db/migrations         SQL schema (multi-tenant, audit_log)
 ```
 
+## Service catalog
+Every service has its own versioned request form, approval chain, fulfilling
+department and service levels, all edited by catalog managers in the portal
+(no code). Forms are validated on the server, and attachments are stored
+privately. Design, standards mapping and API:
+[docs/SERVICE_CATALOG.md](docs/SERVICE_CATALOG.md).
+
 ## Access control (RBAC)
 Every account starts **pending** and has no access until an administrator
 approves it and assigns a company, department and roles. Roles are sets of

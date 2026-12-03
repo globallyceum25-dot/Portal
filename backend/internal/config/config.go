@@ -18,6 +18,7 @@ type Config struct {
 	JWTSecret     string
 	JWTTTLMinutes int
 	DevAuth       bool // enables /api/auth/dev-login for local development
+	RateLimit     int  // requests per second per client IP (default 20)
 	AllowedOrigin string
 	FrontendURL   string // where Entra callback redirects back with the session token
 	Entra         Entra
@@ -25,6 +26,10 @@ type Config struct {
 	// their Supabase session: the backend verifies the access token against the
 	// project's public signing keys. Empty disables /api/auth/supabase.
 	SupabaseURL string
+	// SupabaseServiceKey (service_role) lets the backend keep request
+	// attachments in a private Supabase Storage bucket. Server-side only.
+	SupabaseServiceKey string
+	AttachmentsBucket  string
 	// BootstrapSuperAdmins lists emails that become Group Super Admin on sign-in
 	// while no active Super Admin exists. Used once, to create the first admin.
 	BootstrapSuperAdmins []string
@@ -82,9 +87,12 @@ func Load() Config {
 		JWTSecret:            getenv("JWT_SECRET", "dev-insecure-change-me"),
 		JWTTTLMinutes:        getenvInt("JWT_TTL_MINUTES", 60),
 		DevAuth:              getenvBool("DEV_AUTH", false),
+		RateLimit:            getenvInt("RATE_LIMIT_PER_SECOND", 20),
 		AllowedOrigin:        getenv("ALLOWED_ORIGIN", "http://localhost:8085"),
 		FrontendURL:          getenv("FRONTEND_URL", "http://localhost:8085/login.html"),
 		SupabaseURL:          strings.TrimRight(getenv("SUPABASE_URL", ""), "/"),
+		SupabaseServiceKey:   getenv("SUPABASE_SERVICE_ROLE_KEY", ""),
+		AttachmentsBucket:    getenv("ATTACHMENTS_BUCKET", "lyceum-request-files"),
 		BootstrapSuperAdmins: splitList(getenv("BOOTSTRAP_SUPER_ADMINS", "")),
 		Entra: Entra{
 			TenantID:     getenv("ENTRA_TENANT_ID", ""),

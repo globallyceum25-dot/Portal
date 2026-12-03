@@ -8,6 +8,7 @@ import (
 	"log"
 
 	"lyceumconnect/backend/internal/access"
+	"lyceumconnect/backend/internal/catalog"
 	"lyceumconnect/backend/internal/config"
 	"lyceumconnect/backend/internal/knowledge"
 	"lyceumconnect/backend/internal/server"
@@ -54,6 +55,11 @@ func main() {
 	acc := access.New(s, cfg.BootstrapSuperAdmins)
 	if err := acc.EnsureSystemRoles(context.Background()); err != nil {
 		log.Fatalf("access control setup: %v", err)
+	}
+	// Service catalog: load the default categories, services and forms on
+	// first start (never over an administrator's edits).
+	if err := catalog.New(s).EnsureDefaults(context.Background()); err != nil {
+		log.Fatalf("service catalog setup: %v", err)
 	}
 	if len(cfg.BootstrapSuperAdmins) > 0 {
 		log.Printf("first Super Admin: %d bootstrap email(s) configured", len(cfg.BootstrapSuperAdmins))
