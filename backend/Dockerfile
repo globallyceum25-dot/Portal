@@ -2,7 +2,7 @@
 # Build:  docker build -t lyceum-api ./backend
 # Run:    docker run --env-file backend/.env.production -p 8091:8090 lyceum-api
 # Migrate (when a release adds db/migrations): docker run --rm --env-file … lyceum-api /app/migrate
-FROM golang:1.26-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
