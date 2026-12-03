@@ -216,6 +216,25 @@
     setVisibility(kind, id, scope, hide);
   }
 
+  // ---- collapsible groups -------------------------------------------------------------
+  // Which categories are collapsed, remembered per browser.
+  var COLLAPSE_KEY = 'lc-catadmin-collapsed';
+  var collapsed = (function () {
+    try { return JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '{}') || {}; } catch (e) { return {}; }
+  })();
+  function saveCollapsed() { try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed)); } catch (e) {} }
+  // While searching or filtering, every group with matches is open.
+  function filtering() { var f = S.filter; return !!(f.q.trim() || f.status || f.company || f.vis); }
+  function setGroupOpen(grp, open) {
+    var id = grp.getAttribute('data-cat');
+    grp.classList.toggle('is-collapsed', !open);
+    var btn = grp.querySelector('.ca-grp-toggle');
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+    var body = grp.querySelector('.ca-grp-body');
+    if (body) body.hidden = !open;
+    if (!filtering()) { if (open) delete collapsed[id]; else collapsed[id] = 1; saveCollapsed(); }
+  }
+
   // ---- list --------------------------------------------------------------------------
   function renderList() {
     var f = S.filter;
@@ -259,6 +278,8 @@
           [['', 'Any visibility'], ['shown', 'Visible'], ['hidden', 'Hidden']].map(function (o) {
             return '<option value="' + o[0] + '"' + (o[0] === f.vis ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
         '<span class="spacer"></span>' +
+        '<button class="btn btn-ghost btn-sm" id="caExpand" type="button">Expand all</button>' +
+        '<button class="btn btn-ghost btn-sm" id="caCollapse" type="button">Collapse all</button>' +
         (groupAdmin() ? '<button class="btn btn-secondary btn-sm" id="caCats" type="button">Categories</button>' : '') +
         (can('service_catalog.create') ? '<button class="btn btn-primary btn-sm" id="caNew" type="button">New service</button>' : '') +
       '</div><div id="caList"></div></section>';
@@ -276,13 +297,18 @@
       var scope = c.id === '__none' ? '' : visScope(c.tenant_id);
       // Show hidden categories even when empty after filtering, so they can be turned back on.
       if (!items.length && !(catState && !f.q && !f.status && !f.company && f.vis !== 'shown')) return;
-      body += '<div class="ca-grp' + (catState ? ' is-hidden' : '') + '"><h2><span aria-hidden="true">' + esc(c.icon || '') + '</span>' + esc(c.name) +
-        ' <span class="ac-muted">' + items.length + '</span>' +
+      var open = filtering() || !collapsed[c.id];
+      var bodyId = 'caGrp-' + c.id.replace(/[^a-z0-9_-]/gi, '');
+      body += '<div class="ca-grp' + (catState ? ' is-hidden' : '') + (open ? '' : ' is-collapsed') + '" data-cat="' + esc(c.id) + '"><h2>' +
+        '<button type="button" class="ca-grp-toggle" aria-expanded="' + open + '" aria-controls="' + bodyId + '">' +
+        '<span class="caret" aria-hidden="true">▸</span><span aria-hidden="true">' + esc(c.icon || '') + '</span>' + esc(c.name) +
+        ' <span class="ac-muted">' + items.length + '</span></button>' +
         (catState === 'everyone' ? chip('Hidden for everyone', 'bad') : catState === 'company' ? chip('Hidden in your company', 'bad') : '') +
         '<span class="grow"></span>' + visSwitch('cat', c.id, scope, hiddenAt(c, scope), 'Category “' + c.name + '”') + '</h2>' +
+        '<div class="ca-grp-body" id="' + bodyId + '"' + (open ? '' : ' hidden') + '>' +
         (catState ? '<div class="ca-vis-note">Every service in this category is hidden from the catalog' + (catState === 'company' ? ' in your company' : '') +
           '. Turning the category back on restores each service’s own setting.</div>' : '') +
-        items.map(rowHTML).join('') + '</div>';
+        items.map(rowHTML).join('') + '</div></div>';
     });
     document.getElementById('caList').innerHTML = body || '<div class="ac-empty"><b>No services match</b>Try another search or filter.</div>';
 
@@ -297,6 +323,15 @@
     });
     if (document.getElementById('caNew')) document.getElementById('caNew').onclick = function () { openEditor(null); };
     if (document.getElementById('caCats')) document.getElementById('caCats').onclick = categoriesDialog;
+    root.querySelectorAll('.ca-grp-toggle').forEach(function (b) {
+      b.onclick = function () { var g = b.closest('.ca-grp'); setGroupOpen(g, g.classList.contains('is-collapsed')); };
+    });
+    document.getElementById('caExpand').onclick = function () {
+      root.querySelectorAll('.ca-grp').forEach(function (g) { setGroupOpen(g, true); });
+    };
+    document.getElementById('caCollapse').onclick = function () {
+      root.querySelectorAll('.ca-grp').forEach(function (g) { setGroupOpen(g, false); });
+    };
     root.querySelectorAll('.ca-row').forEach(function (r) {
       r.onclick = function () { openEditor(r.getAttribute('data-id')); };
       r.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEditor(r.getAttribute('data-id')); } };

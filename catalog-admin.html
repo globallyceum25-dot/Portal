@@ -92,6 +92,13 @@
     .ca-row .meta { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; max-width:50%; }
     /* Visibility switches (category headers and service rows) */
     .ca-grp h2 .grow { flex:1; }
+    .ca-grp-toggle { display:inline-flex; align-items:center; gap:8px; border:0; background:transparent; padding:4px 6px 4px 2px; margin-left:-2px;
+      font:inherit; color:inherit; cursor:pointer; border-radius:8px; }
+    .ca-grp-toggle:hover, .ca-grp-toggle:focus-visible { background:var(--bg-tertiary); outline:none; }
+    .ca-grp-toggle .caret { display:inline-block; font-size:12px; color:var(--text-tertiary); transition:transform .15s; transform:rotate(90deg); }
+    .ca-grp.is-collapsed .ca-grp-toggle .caret { transform:rotate(0deg); }
+    .ca-grp.is-collapsed { margin-bottom:6px; }
+    .ca-grp.is-collapsed h2 { padding:6px 10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
     .ca-grp.is-hidden > .ca-row { opacity:.55; }
     .ca-row.is-hidden { opacity:.55; }
     .ca-vis { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--border); background:var(--surface); color:var(--text-secondary);
